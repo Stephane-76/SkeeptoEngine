@@ -107,6 +107,12 @@ void TestTypesClass::TestClassDate() {
     // matching Europe/Paris in winter — the serial-sum cases below land in January/December.
     _putenv_s("TZ", "CET-1");
     _tzset();
+#elif defined(__EMSCRIPTEN__)
+    // Emscripten ships musl, which only parses POSIX TZ. Europe/Paris makes tzset
+    // load zoneinfo through a promise that Node rejects (UnhandledPromiseRejection).
+    // CET-1 is the same winter offset the assertions below were written for.
+    setenv("TZ", "CET-1", 1);
+    ::tzset();
 #else
     setenv("TZ", "Europe/Paris", 1);
     ::tzset();

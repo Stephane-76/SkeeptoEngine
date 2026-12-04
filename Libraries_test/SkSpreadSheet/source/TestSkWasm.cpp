@@ -46,7 +46,13 @@ void TestSkWasm::TestJsonWasm() {
     wObjInfoLoad.Parse(wJsonInfoLoad);
     tVariant wVariantLoadDate=wObjInfoLoad.GetPath("date-creation");
     tClassDate wLoadDate;
-    wLoadDate.UsDate(wVariantLoadDate.String());
+    // UsDate() is MM-DD-YYYY. The US locale date separator is '-', so
+    // tVariant::Parse stores that string as a date. The FR separator is '/'.
+    if (wVariantLoadDate.IsDate()) {
+        wLoadDate.Value(wVariantLoadDate.Date());
+    } else {
+        wLoadDate.UsDate(wVariantLoadDate.String());
+    }
     //cout << wLoadDate.UsDate() << endl;
     
        //wClassDateCreation.UsDate(wDateCreation.String());
