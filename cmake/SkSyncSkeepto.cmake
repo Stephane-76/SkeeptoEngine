@@ -3,12 +3,18 @@
 # Node wasm   (ENVIRONMENT=node, -DSK_NODE) → <skeepto>/Node/Server/
 # Does not touch skeepto/build/ (user runs npm run build / copies public → build).
 
-set(SK_SKEEPTO_DIR "" CACHE PATH
+# STRING, not PATH: CMake turns a PATH value NONE into <source>/NONE
+# before this file can see the token.
+set(SK_SKEEPTO_DIR "" CACHE STRING
 	"Skeepto app root. Empty = sibling ../skeepto if present. NONE disables copy.")
 
 set(_sk_skeepto "")
+# A previous PATH cache may already have rewritten NONE into <dir>/NONE.
+get_filename_component(_sk_skeepto_name "${SK_SKEEPTO_DIR}" NAME)
 string(TOUPPER "${SK_SKEEPTO_DIR}" _sk_skeepto_up)
-if(_sk_skeepto_up STREQUAL "NONE" OR _sk_skeepto_up STREQUAL "OFF")
+string(TOUPPER "${_sk_skeepto_name}" _sk_skeepto_name_up)
+if(_sk_skeepto_up STREQUAL "NONE" OR _sk_skeepto_up STREQUAL "OFF"
+	OR _sk_skeepto_name_up STREQUAL "NONE" OR _sk_skeepto_name_up STREQUAL "OFF")
 	set(_sk_skeepto "")
 elseif(NOT "${SK_SKEEPTO_DIR}" STREQUAL "")
 	get_filename_component(_sk_skeepto "${SK_SKEEPTO_DIR}" ABSOLUTE)

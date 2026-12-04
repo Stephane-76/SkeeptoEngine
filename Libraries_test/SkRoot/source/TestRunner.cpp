@@ -4,6 +4,31 @@
 //==============================================================================
 #include <iostream>
 
+#if defined(__linux__)
+#include <cstdio>
+#include <execinfo.h>
+#include <signal.h>
+#include <unistd.h>
+
+// Runs before other static constructors (priority 101). SkRoot_test dies in
+// one of those constructors on Linux, before main prints anything.
+static void SkTestCrash(int sSignal) {
+    const char wMsg[] = "\nSkRoot_test fatal signal\n";
+    (void)write(STDERR_FILENO, wMsg, sizeof(wMsg) - 1);
+    void* wFrames[64];
+    const int wCount = backtrace(wFrames, 64);
+    backtrace_symbols_fd(wFrames, wCount, STDERR_FILENO);
+    _exit(128 + sSignal);
+}
+
+__attribute__((constructor(101))) static void SkTestInstallCrash() {
+    setvbuf(stdout, nullptr, _IONBF, 0);
+    setvbuf(stderr, nullptr, _IONBF, 0);
+    signal(SIGSEGV, SkTestCrash);
+    signal(SIGABRT, SkTestCrash);
+}
+#endif
+
 #include <cppunit/extensions/TestFactoryRegistry.h>
 #include <cppunit/CompilerOutputter.h>
 #include <cppunit/TestResult.h>

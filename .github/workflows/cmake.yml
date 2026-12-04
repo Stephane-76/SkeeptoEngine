@@ -164,7 +164,7 @@ jobs:
         run: |
           set -euo pipefail
           test -x "$EMSDK/upstream/emscripten/emcc"
-          cmake -B build-wasm -DSK_PLATFORM=wasm -DSK_SKEEPTO_DIR=NONE \
+          cmake -B build-wasm -DSK_PLATFORM=wasm -DSK_SKEEPTO_DIR:STRING=NONE \
             -DSK_EMSCRIPTEN_TOOLCHAIN="$EMSDK/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake"
 
       - name: Build

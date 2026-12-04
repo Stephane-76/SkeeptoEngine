@@ -214,6 +214,8 @@ if(${SK_PLATFORM} STREQUAL unix)
 	sk_link_unix_statics(${CURRENT_PROJECT}
 		LIBS ${SK_SEARCH_LIB}/libSkRoot.a
 		EXTRA ${SK_THIRD_PARTY}/cppunit/unix/libcppunit.a)
+	# Names in the segfault backtrace (CI SkRoot_test, before main).
+	target_link_options(${CURRENT_PROJECT} PRIVATE -rdynamic)
 else()
 	target_link_libraries(${CURRENT_PROJECT} ${PROJECT_LIBRARY})
 endif()

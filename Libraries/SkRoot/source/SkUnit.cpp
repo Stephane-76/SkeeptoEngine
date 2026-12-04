@@ -86,10 +86,19 @@ tString UnitMoneyStr(t_UnitMoney sValue) {
 
 
 tString UnitMoneySymbol(t_UnitMoney sValue) {
-    for(auto wRecUnitMoney : CstRecUnitMoney) {
-        if (sValue==wRecUnitMoney.m_Money) return(wRecUnitMoney.m_Symbol);
+    // String literals, not CstRecUnitMoney. That table is dynamically
+    // initialized, and tApplication's constructor calls this while other
+    // translation units may still be unconstructed (Linux segfault before main).
+    switch (sValue) {
+        case t_UnitMoney::eur: return "€";
+        case t_UnitMoney::usd: return "$";
+        case t_UnitMoney::gpb: return "£";
+        case t_UnitMoney::yen: return "¥";
+        case t_UnitMoney::chf: return "CHF";
+        case t_UnitMoney::cad: return "CA$";
+        case t_UnitMoney::aud: return "A$";
+        default: return "";
     }
-    return("");
 }
 
 // tClassUnit ==============================================================
