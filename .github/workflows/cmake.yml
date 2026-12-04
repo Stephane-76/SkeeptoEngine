@@ -20,7 +20,7 @@ jobs:
           sudo apt-get install -y cmake g++ libzip-dev
 
       - name: Configure
-        run: cmake -B build-unix -DSK_PLATFORM=unix
+        run: cmake -B build-unix -DSK_PLATFORM=unix -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
         run: cmake --build build-unix --parallel 2
@@ -33,7 +33,30 @@ jobs:
             | head -80 || true
 
       - name: Test
-        run: cmake --build build-unix --target run-tests
+        run: |
+          set +e
+          cmake --build build-unix --target run-tests >"$RUNNER_TEMP/tests.log" 2>&1
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "---- unix tests (exit $status) ----"
+            tail -n 80 "$RUNNER_TEMP/tests.log"
+            {
+              echo "### unix tests failed ($status)"
+              echo '```'
+              tail -n 60 "$RUNNER_TEMP/tests.log"
+              echo '```'
+              echo '### unix/bin'
+              ls -l unix/bin || true
+              if [ -f unix/bin/SkRoot_test ]; then
+                echo '### ldd SkRoot_test'
+                ldd unix/bin/SkRoot_test || true
+              fi
+            } >> "$GITHUB_STEP_SUMMARY"
+            tail -n 25 "$RUNNER_TEMP/tests.log" | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+          fi
+          exit "$status"
 
   windows:
     runs-on: windows-latest
@@ -78,24 +101,32 @@ jobs:
     timeout-minutes: 120
     env:
       SK_BUILD_PARALLEL: "2"
+      # Homebrew bottles follow the runner OS and fail to link into macOS 15.0.
+      SK_IGNORE_SYSTEM_LIBZIP: "1"
     steps:
       - uses: actions/checkout@v5
 
-      # No Homebrew libzip: its minOS follows the runner and then fails to
-      # link against the engine's macOS 15.0 target. The superbuild compiles
-      # a static libzip at that same deployment target.
+      # Static libzip, same minOS as the engine. Do not use the runner's bottle.
       - name: Configure
-        run: cmake -G Xcode -B build-xcode -DSK_PLATFORM=xcode -DSK_CONFIGS=Release
+        run: cmake -G Xcode -B build-xcode -DSK_PLATFORM=xcode -DSK_CONFIGS=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0
 
       - name: Build
-        run: cmake --build build-xcode --config Release --parallel 2
-
-      - name: Show build errors
-        if: failure()
         run: |
-          grep -R -n -E "error:|fatal error:|undefined reference|CMake Error|building for macOS" \
-            --include='*.log' --include='*.txt' build-xcode Libraries third-party \
-            | head -80 || true
+          set +e
+          cmake --build build-xcode --config Release --parallel 2 >"$RUNNER_TEMP/xcode.log" 2>&1
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "---- xcode build (exit $status) ----"
+            hits=$(grep -E "error:|fatal error:|ld: |CMake Error|building for macOS|undefined reference" "$RUNNER_TEMP/xcode.log" | tail -n 40 || true)
+            if [ -z "$hits" ]; then
+              hits=$(tail -n 40 "$RUNNER_TEMP/xcode.log")
+            fi
+            printf '%s\n' "$hits"
+            printf '%s\n' "$hits" | tail -n 20 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+          fi
+          exit "$status"
 
       - name: Test
         run: cmake --build build-xcode --config Release --target run-tests
@@ -108,17 +139,23 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # Install emsdk ourselves and put emcc on PATH. setup-emsdk's cache
-      # folder left the toolchain invisible to CMake (configure exited in 2s).
+      # Current emsdk installing the 4.0.9 compiler. Cloning the emsdk repo
+      # at tag 4.0.9 returned success in a few seconds without writing emcc,
+      # and the next step then died on `test -x emcc`.
       - name: Setup Emscripten
         run: |
           set -euo pipefail
-          git clone --depth 1 --branch 4.0.9 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
           cd "$RUNNER_TEMP/emsdk"
           ./emsdk install 4.0.9
           ./emsdk activate 4.0.9
           # shellcheck disable=SC1091
           source ./emsdk_env.sh
+          if [[ ! -x "$EMSDK/upstream/emscripten/emcc" ]]; then
+            echo "::error::emcc missing under EMSDK=$EMSDK"
+            find "$EMSDK" -name 'emcc*' | head -40 >&2
+            exit 1
+          fi
           echo "EMSDK=$EMSDK" >> "$GITHUB_ENV"
           echo "$EMSDK/upstream/emscripten" >> "$GITHUB_PATH"
           dirname "$(command -v node)" >> "$GITHUB_PATH"

@@ -152,6 +152,12 @@ endif()
 set(SK_COMMON_CMAKE_ARGS
 	-DSK_PLATFORM=${SK_PLATFORM}
 )
+# One minOS for every Xcode child. A 14.0 target linked against an object
+# built for the runner SDK (cppunit has no deployment target of its own)
+# is a hard error on the GitHub macOS image.
+if(SK_PLATFORM STREQUAL "xcode")
+	list(APPEND SK_COMMON_CMAKE_ARGS -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0)
+endif()
 if(CMAKE_BUILD_TYPE)
 	list(APPEND SK_COMMON_CMAKE_ARGS -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE})
 endif()

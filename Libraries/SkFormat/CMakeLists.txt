@@ -108,7 +108,7 @@ elseif(${SK_PLATFORM} STREQUAL wasm)
 		set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++20 -g3 -O0 -ffile-prefix-map=${SK_ROOT_ABS}/= -fdebug-compilation-dir=${SK_ROOT_ABS}")
 	endif()
 elseif(${SK_PLATFORM} STREQUAL xcode)
-	set(CMAKE_OSX_DEPLOYMENT_TARGET "14.0")
+	set(CMAKE_OSX_DEPLOYMENT_TARGET "15.0")
 	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall")
 endif()
 

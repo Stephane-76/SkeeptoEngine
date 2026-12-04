@@ -9,6 +9,12 @@ set(SK_TP_EXCEL_DEPS "")
 set(SK_ZLIB_VERSION "1.3.1" CACHE STRING "zlib version downloaded for libzip")
 set(SK_LIBZIP_VERSION "1.11.4" CACHE STRING "libzip version downloaded when building from source")
 
+# Uncapped --parallel on zlib/libzip nests one compiler per core. CI sets SK_BUILD_PARALLEL.
+set(_SK_TP_PARALLEL_ARG --parallel)
+if(DEFINED ENV{SK_BUILD_PARALLEL} AND NOT "$ENV{SK_BUILD_PARALLEL}" STREQUAL "")
+	set(_SK_TP_PARALLEL_ARG --parallel "$ENV{SK_BUILD_PARALLEL}")
+endif()
+
 # Drop a child CMakeCache.txt that was generated for another source or build path
 # (CMake refuses to reconfigure: "does not match the source ... used to generate cache").
 function(sk_reset_stale_cmake_cache binary_dir expected_source)
@@ -141,19 +147,31 @@ function(sk_tp_cmake target_name source_dir binary_dir)
 		set(_gen_plat CMAKE_GENERATOR_PLATFORM ${SK_CHILD_GENERATOR_PLATFORM})
 	endif()
 
+	# Same cap as sk_add_module: an uncapped child --parallel multiplies clang/gcc.
+	set(_sk_tp_parallel --parallel)
+	if(DEFINED ENV{SK_BUILD_PARALLEL} AND NOT "$ENV{SK_BUILD_PARALLEL}" STREQUAL "")
+		set(_sk_tp_parallel --parallel "$ENV{SK_BUILD_PARALLEL}")
+	endif()
+
 	if(SK_MULTI_CONFIG)
 		set(_build_cmd)
 		set(_first TRUE)
 		foreach(_cfg IN LISTS SK_CONFIGS)
 			if(_first)
-				set(_build_cmd ${CMAKE_COMMAND} --build <BINARY_DIR> --config ${_cfg} --parallel)
+				set(_build_cmd ${CMAKE_COMMAND} --build <BINARY_DIR> --config ${_cfg} ${_sk_tp_parallel})
 				set(_first FALSE)
 			else()
-				list(APPEND _build_cmd COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --config ${_cfg} --parallel)
+				list(APPEND _build_cmd COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --config ${_cfg} ${_sk_tp_parallel})
 			endif()
 		endforeach()
 	else()
-		set(_build_cmd ${CMAKE_COMMAND} --build <BINARY_DIR> --parallel)
+		set(_build_cmd ${CMAKE_COMMAND} --build <BINARY_DIR> ${_sk_tp_parallel})
+	endif()
+
+	# cppunit/pugixml do not set a deployment target. Without this, Xcode
+	# stamps them with the runner SDK and ld rejects the 14.0/15.0 engine.
+	if(APPLE AND SK_PLATFORM STREQUAL "xcode")
+		list(APPEND A_CMAKE_ARGS -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0)
 	endif()
 
 	# Xcode drops an empty INSTALL_COMMAND "" and falls back to
@@ -228,7 +246,9 @@ if(SK_BUILD_TESTS)
 		endif()
 		set(_cppunit_art "${SK_TP}/cppunit/${SK_BUILD_SUBDIR}/${_cppunit_cfg}/cppunit.lib")
 	elseif(SK_PLATFORM STREQUAL "xcode")
-		set(_cppunit_art "${SK_TP}/cppunit/xcode/Debug/libcppunit.a")
+		# Release-only CI never produces Debug/libcppunit.a.
+		list(GET SK_CONFIGS 0 _cppunit_cfg)
+		set(_cppunit_art "${SK_TP}/cppunit/xcode/${_cppunit_cfg}/libcppunit.a")
 	elseif(SK_PLATFORM STREQUAL "wasm")
 		set(_cppunit_art "${SK_TP}/cppunit/${SK_BUILD_SUBDIR}/Release/libcppunit.a")
 	else()
@@ -411,7 +431,7 @@ if(SK_BUILD_APPS AND (SK_PLATFORM STREQUAL "wasm" OR SK_PLATFORM STREQUAL "windo
 			${_gen_plat}
 			CMAKE_ARGS ${_z_args}
 			CMAKE_CACHE_ARGS ${SK_CHILD_CMAKE_CACHE_ARGS}
-			BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --config Release --parallel
+			BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --config Release ${_SK_TP_PARALLEL_ARG}
 			INSTALL_COMMAND ${CMAKE_COMMAND} --install <BINARY_DIR> --config Release
 			USES_TERMINAL_DOWNLOAD TRUE
 			USES_TERMINAL_CONFIGURE TRUE
@@ -438,7 +458,7 @@ if(SK_BUILD_APPS AND (SK_PLATFORM STREQUAL "wasm" OR SK_PLATFORM STREQUAL "windo
 			${_gen_plat}
 			CMAKE_ARGS ${_z_args_libzip}
 			CMAKE_CACHE_ARGS ${SK_CHILD_CMAKE_CACHE_ARGS}
-			BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --config Release --parallel
+			BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --config Release ${_SK_TP_PARALLEL_ARG}
 			INSTALL_COMMAND ${CMAKE_COMMAND} --install <BINARY_DIR> --config Release
 			DEPENDS zlib_tp
 			USES_TERMINAL_DOWNLOAD TRUE
@@ -456,8 +476,12 @@ endif()
 # Unix Makefiles (not the Xcode generator) so the archive is lib/libzip.a.
 if(SK_BUILD_APPS AND (SK_PLATFORM STREQUAL "xcode" OR SK_PLATFORM STREQUAL "unix"))
 	set(_sk_have_sys_libzip FALSE)
-	if(EXISTS "/opt/homebrew/opt/libzip/include/zip.h" OR EXISTS "/usr/local/opt/libzip/include/zip.h")
-		set(_sk_have_sys_libzip TRUE)
+	# CI sets SK_IGNORE_SYSTEM_LIBZIP=1. A Homebrew bottle is built for the
+	# runner OS and will not link into a macOS 15.0 target.
+	if(NOT "$ENV{SK_IGNORE_SYSTEM_LIBZIP}" STREQUAL "1")
+		if(EXISTS "/opt/homebrew/opt/libzip/include/zip.h" OR EXISTS "/usr/local/opt/libzip/include/zip.h")
+			set(_sk_have_sys_libzip TRUE)
+		endif()
 	endif()
 	if(EXISTS "/usr/lib/x86_64-linux-gnu/libzip.so" OR EXISTS "/usr/lib/libzip.so" OR EXISTS "/usr/lib/libzip.a")
 		set(_sk_have_sys_libzip TRUE)
@@ -515,7 +539,7 @@ if(SK_BUILD_APPS AND (SK_PLATFORM STREQUAL "xcode" OR SK_PLATFORM STREQUAL "unix
 				UPDATE_COMMAND ""
 				CMAKE_GENERATOR "Unix Makefiles"
 				CMAKE_ARGS ${_z_args_libzip}
-				BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --parallel
+				BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> ${_SK_TP_PARALLEL_ARG}
 				INSTALL_COMMAND ${CMAKE_COMMAND} --install <BINARY_DIR>
 				USES_TERMINAL_DOWNLOAD TRUE
 				USES_TERMINAL_CONFIGURE TRUE

@@ -63,10 +63,11 @@ elseif(EXISTS "${SK_THIRD_PARTY}/libzip/windows-install/include/zip.h")
 	# Windows: third-party/libzip/compilWindows.cmd
 	set(SK_LIBZIP "${SK_THIRD_PARTY}/libzip/windows-install")
 	set(SK_ZLIB "${SK_THIRD_PARTY}/libzip/zlib-install")
-elseif(EXISTS "/opt/homebrew/opt/libzip/include/zip.h")
-    # macOS with Homebrew
+elseif(NOT "$ENV{SK_IGNORE_SYSTEM_LIBZIP}" STREQUAL "1" AND EXISTS "/opt/homebrew/opt/libzip/include/zip.h")
+    # macOS with Homebrew. CI sets SK_IGNORE_SYSTEM_LIBZIP so the bottle's
+    # minOS cannot exceed the engine target.
     set(SK_LIBZIP "/opt/homebrew/opt/libzip")
-elseif(EXISTS "/usr/local/opt/libzip/include/zip.h")
+elseif(NOT "$ENV{SK_IGNORE_SYSTEM_LIBZIP}" STREQUAL "1" AND EXISTS "/usr/local/opt/libzip/include/zip.h")
     set(SK_LIBZIP "/usr/local/opt/libzip")
 elseif(EXISTS "${SK_THIRD_PARTY}/libzip/host-install/include/zip.h")
 	# Superbuild static libzip (no Homebrew). Not wasm-install and not the deps tree.

@@ -141,7 +141,7 @@ elseif(${SK_PLATFORM} STREQUAL wasm)
 		set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} --source-map-base http://localhost:8000/")
 	endif()
 elseif(${SK_PLATFORM} STREQUAL xcode)
-	set(CMAKE_OSX_DEPLOYMENT_TARGET "14.0")
+	set(CMAKE_OSX_DEPLOYMENT_TARGET "15.0")
 	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall")
 endif()
 

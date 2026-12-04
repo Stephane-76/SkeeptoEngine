@@ -292,7 +292,7 @@ elseif(${SK_PLATFORM} STREQUAL unix)
 elseif(${SK_PLATFORM} STREQUAL xcode)
 	# Improved Xcode configuration
 	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++20 -Wall -Wextra")
-	set(CMAKE_OSX_DEPLOYMENT_TARGET "14.0")
+	set(CMAKE_OSX_DEPLOYMENT_TARGET "15.0")
 	
 	# Set proper compiler flags for Xcode
 	if(CMAKE_BUILD_TYPE STREQUAL "Debug")

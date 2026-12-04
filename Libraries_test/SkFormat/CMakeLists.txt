@@ -17,8 +17,8 @@ endforeach()
 
 # macOS: must be set before project(); otherwise Xcode uses SDK default deployment target.
 if(APPLE)
-	set(CMAKE_OSX_DEPLOYMENT_TARGET "14.0" CACHE STRING "Minimum macOS deployment version" FORCE)
-	set(CMAKE_XCODE_ATTRIBUTE_MACOSX_DEPLOYMENT_TARGET "14.0")
+	set(CMAKE_OSX_DEPLOYMENT_TARGET "15.0" CACHE STRING "Minimum macOS deployment version" FORCE)
+	set(CMAKE_XCODE_ATTRIBUTE_MACOSX_DEPLOYMENT_TARGET "15.0")
 endif()
 
 # Set Name and version ========================================================
@@ -93,8 +93,8 @@ endif()
 
 if(APPLE)
 	set_target_properties(${CURRENT_PROJECT} PROPERTIES
-		MACOSX_DEPLOYMENT_TARGET "14.0"
-		XCODE_ATTRIBUTE_MACOSX_DEPLOYMENT_TARGET "14.0"
+		MACOSX_DEPLOYMENT_TARGET "15.0"
+		XCODE_ATTRIBUTE_MACOSX_DEPLOYMENT_TARGET "15.0"
 	)
 endif()
 
@@ -285,7 +285,7 @@ elseif(${SK_PLATFORM} STREQUAL wasm)
 	set(CMAKE_CXX_COMPILER "emcc")
 	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -std=c++20")
 elseif(${SK_PLATFORM} STREQUAL xcode)
-	set(CMAKE_OSX_DEPLOYMENT_TARGET "14.0")
+	set(CMAKE_OSX_DEPLOYMENT_TARGET "15.0")
 	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall")
 endif()
 
