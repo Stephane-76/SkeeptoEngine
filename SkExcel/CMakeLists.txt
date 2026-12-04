@@ -143,8 +143,19 @@ include("${ROOT}/cmake/SkEnsureOutput.cmake")
 file(GLOB_RECURSE PROJECT_HEADERS "${CMAKE_CURRENT_SOURCE_DIR}/include/*.hpp")
 file(GLOB_RECURSE PROJECT_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/source/*.cpp")
 
-# Windows has no Homebrew/system pugixml; compile the third-party source into SkExcel.
-if(MSVC AND EXISTS "${SK_THIRD_PARTY}/pugixml/src/pugixml.cpp")
+# Windows and the Xcode CI runner have no system pugixml. Compile the
+# third-party source into SkExcel. The Xcode generator would not write
+# third-party/pugixml/build/libpugixml.a (that path is a Unix Makefiles layout).
+set(_SK_PUGIXML_EMBED FALSE)
+if(SK_PLATFORM STREQUAL "xcode")
+	if(NOT EXISTS "/opt/homebrew/lib/libpugixml.a"
+		AND NOT EXISTS "/usr/local/lib/libpugixml.a"
+		AND NOT EXISTS "${SK_THIRD_PARTY}/pugixml/build/libpugixml.a"
+		AND EXISTS "${SK_THIRD_PARTY}/pugixml/src/pugixml.cpp")
+		set(_SK_PUGIXML_EMBED TRUE)
+	endif()
+endif()
+if((MSVC OR _SK_PUGIXML_EMBED) AND EXISTS "${SK_THIRD_PARTY}/pugixml/src/pugixml.cpp")
 	list(APPEND PROJECT_SOURCES "${SK_THIRD_PARTY}/pugixml/src/pugixml.cpp")
 endif()
 
@@ -329,17 +340,24 @@ elseif(${SK_PLATFORM} STREQUAL xcode)
 		set(_SK_PUGIXML_LINK "/opt/homebrew/lib/libpugixml.a")
 	elseif(EXISTS "/usr/local/lib/libpugixml.a")
 		set(_SK_PUGIXML_LINK "/usr/local/lib/libpugixml.a")
-	else()
+	elseif(EXISTS "${SK_THIRD_PARTY}/pugixml/build/libpugixml.a")
 		set(_SK_PUGIXML_LINK "${SK_THIRD_PARTY}/pugixml/build/libpugixml.a")
+	elseif(_SK_PUGIXML_EMBED)
+		# pugixml.cpp is part of this target.
+		set(_SK_PUGIXML_LINK "")
+	else()
+		set(_SK_PUGIXML_LINK "pugixml")
 	endif()
 	set(PROJECT_LIBRARY
 		debug ${SK_SEARCH_LIB}/Debug/libSkRoot.a optimized  ${SK_SEARCH_LIB}/Release/libSkRoot.a
 		debug ${SK_SEARCH_LIB}/Debug/libSkSpreadSheet.a optimized  ${SK_SEARCH_LIB}/Release/libSkSpreadSheet.a
 		debug ${SK_SEARCH_LIB}/Debug/libSkFormat.a optimized  ${SK_SEARCH_LIB}/Release/libSkFormat.a
 		${_SK_LIBZIP_LINK}
-		${_SK_PUGIXML_LINK}
 		z
 	)
+	if(_SK_PUGIXML_LINK)
+		list(APPEND PROJECT_LIBRARY ${_SK_PUGIXML_LINK})
+	endif()
 else()
 	# For pugixml in other platforms
 	if(EXISTS "/usr/local/lib/libpugixml.a")

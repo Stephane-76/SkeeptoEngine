@@ -108,11 +108,12 @@ void TestTypesClass::TestClassDate() {
     _putenv_s("TZ", "CET-1");
     _tzset();
 #elif defined(__EMSCRIPTEN__)
-    // Emscripten ships musl, which only parses POSIX TZ. Europe/Paris makes tzset
-    // load zoneinfo through a promise that Node rejects (UnhandledPromiseRejection).
-    // CET-1 is the same winter offset the assertions below were written for.
-    setenv("TZ", "CET-1", 1);
-    ::tzset();
+    // Emscripten's _tzset_js uses the host timezone (Date.getTimezoneOffset),
+    // not a TZ value written here. setenv/tzset under Node 24 rejects a promise
+    // (UnhandledPromiseRejection, reason is a numeric pointer) and aborts the
+    // run before CppUnit can report it. The wasm CI job sets TZ=Europe/Paris
+    // on the node process before the tests start.
+    (void)wSavedTz;
 #else
     setenv("TZ", "Europe/Paris", 1);
     ::tzset();
@@ -360,7 +361,7 @@ void TestTypesClass::TestClassDate() {
         _putenv_s("TZ", wSavedTz.c_str());
     }
     _tzset();
-#else
+#elif !defined(__EMSCRIPTEN__)
     if (wSavedTz.empty()) {
         unsetenv("TZ");
     } else {

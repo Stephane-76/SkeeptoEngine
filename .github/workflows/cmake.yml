@@ -171,4 +171,9 @@ jobs:
         run: cmake --build build-wasm --parallel 2
 
       - name: Test
+        # _tzset_js follows the process timezone. Europe/Paris is UTC+1 in the
+        # winter dates TestClassDate checks. Do not set TZ from inside wasm:
+        # Node 24 turns that tzset into an unhandled rejection.
+        env:
+          TZ: Europe/Paris
         run: cmake --build build-wasm --target run-tests

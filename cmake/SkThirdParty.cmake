@@ -271,6 +271,9 @@ if(SK_BUILD_TESTS)
 			if(_SK_MEMORY64_UP STREQUAL "ON" OR _SK_MEMORY64_UP STREQUAL "1"
 				OR _SK_MEMORY64_UP STREQUAL "TRUE" OR _SK_MEMORY64_UP STREQUAL "YES")
 				list(APPEND _cppunit_args -DCMAKE_CXX_FLAGS=-m64)
+			else()
+				# Assertions throw. Without this, Node reports a number and exits.
+				list(APPEND _cppunit_args -DCMAKE_CXX_FLAGS=-fexceptions)
 			endif()
 		elseif(CMAKE_BUILD_TYPE)
 			list(APPEND _cppunit_args -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE})

@@ -120,10 +120,15 @@ elseif(${SK_PLATFORM} STREQUAL wasm)
 		# (smaller) initial memory and relies on Electron/Chromium's V8 for grow.
 		set(_SK_TEST_MEM64_LINK "${SK_WASM_MEM64_LINK_FLAGS} -sINITIAL_MEMORY=268435456")
 		set(_SK_TEST_MAX_MEMORY "8GB")
+		set(_SK_TEST_EXC_CATCH "")
 	else()
 		set(SK_CPPUNIT_WASM_DIR "${SK_THIRD_PARTY}/cppunit/wasm")
 		set(_SK_TEST_MEM64_LINK "")
 		set(_SK_TEST_MAX_MEMORY "2GB")
+		# Release wasm compiles without exception catching, so a failed
+		# assertion escapes as a numeric UnhandledPromiseRejection on Node.
+		set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fexceptions")
+		set(_SK_TEST_EXC_CATCH "-fexceptions -sDISABLE_EXCEPTION_CATCHING=0")
 	endif()
 	
 	if("$ENV{SK_NODE}" STREQUAL "1")
@@ -177,6 +182,7 @@ elseif(${SK_PLATFORM} STREQUAL wasm)
 				--bind \
 				-s ALLOW_MEMORY_GROWTH \
 				-s MAXIMUM_MEMORY=${_SK_TEST_MAX_MEMORY} ${_SK_TEST_MEM64_LINK} \
+				${_SK_TEST_EXC_CATCH} \
 				--source-map \
 				--source-map-name=SkReactSpreadSheet.wasm.map \
 			")
@@ -195,6 +201,7 @@ elseif(${SK_PLATFORM} STREQUAL wasm)
 				--bind \
 				-s ALLOW_MEMORY_GROWTH \
 				-s MAXIMUM_MEMORY=${_SK_TEST_MAX_MEMORY} ${_SK_TEST_MEM64_LINK} \
+				${_SK_TEST_EXC_CATCH} \
 				--source-map \
 				--source-map-name=SkReactSpreadSheet.wasm.map \
 			")
