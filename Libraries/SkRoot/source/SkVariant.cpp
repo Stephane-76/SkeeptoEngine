@@ -8,6 +8,8 @@
 // for Locale
 #include "../include/SkApplication.hpp"
 #include "../include/SkLexer.hpp"
+#include <cmath>
+#include <climits>
 
 #define _DEBUGSKFormatString
 
@@ -2020,6 +2022,71 @@ namespace SkRoot {
             }
         }
         return(tVariant(this));
+    }
+
+    namespace {
+        // Numeric operand for exponentiation. Blank and bool follow Excel (0 / 1).
+        // sWhole is true when the value is an integer, so 2^3 can stay an int.
+        static tBool PowerToDouble(const tVariant& sValue, tDouble& sOut, tBool& sWhole) {
+            sWhole = false;
+            if (sValue.IsInt()) {
+                sOut = static_cast<tDouble>(sValue.Int());
+                sWhole = true;
+                return true;
+            }
+            if (sValue.IsDouble()) {
+                sOut = sValue.Double();
+                return true;
+            }
+            if (sValue.IsBool()) {
+                sOut = sValue.Bool() ? 1.0 : 0.0;
+                sWhole = true;
+                return true;
+            }
+            if (sValue.IsNull()) {
+                sOut = 0.0;
+                sWhole = true;
+                return true;
+            }
+            return false;
+        }
+    }
+
+    tVariant VariantPower(const tVariant& sBase, const tVariant& sExponent) {
+        tVariant wResult;
+        if (sBase.IsError()) {
+            wResult.SetError(sBase.Error());
+            return wResult;
+        }
+        if (sExponent.IsError()) {
+            wResult.SetError(sExponent.Error());
+            return wResult;
+        }
+        tDouble wBase = 0.0;
+        tDouble wExp = 0.0;
+        tBool wBaseWhole = false;
+        tBool wExpWhole = false;
+        if (!PowerToDouble(sBase, wBase, wBaseWhole) || !PowerToDouble(sExponent, wExp, wExpWhole)) {
+            wResult.SetError(tClassError(tTypeError::t_value, ""));
+            return wResult;
+        }
+        // Excel: 0^0 is #NUM!, and a negative base to a non-integer power is not real.
+        if ((wBase == 0.0 && wExp == 0.0) || (wBase < 0.0 && wExp != std::floor(wExp))) {
+            wResult.SetError(tClassError(tTypeError::t_num, ""));
+            return wResult;
+        }
+        const tDouble wPow = std::pow(wBase, wExp);
+        if (!std::isfinite(wPow)) {
+            wResult.SetError(tClassError(tTypeError::t_num, ""));
+            return wResult;
+        }
+        if (wBaseWhole && wExpWhole && wPow == std::floor(wPow)
+            && wPow >= static_cast<tDouble>(INT_MIN) && wPow <= static_cast<tDouble>(INT_MAX)) {
+            wResult.SetInt(static_cast<tInt>(wPow));
+        } else {
+            wResult.SetDouble(wPow);
+        }
+        return wResult;
     }
 
 }; // end of namespace==========================================================

@@ -62,3 +62,42 @@ jobs:
 
       - name: Test
         run: cmake --build build-windows --config Release --target run-tests
+
+  xcode:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install libzip
+        run: brew install libzip
+
+      - name: Configure
+        run: cmake -G Xcode -B build-xcode -DSK_PLATFORM=xcode
+
+      - name: Build
+        run: cmake --build build-xcode --parallel
+
+      - name: Test
+        run: cmake --build build-xcode --target run-tests
+
+  wasm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Emscripten
+        uses: emscripten-core/setup-emsdk@v16
+        with:
+          version: 4.0.9
+          actions-cache-folder: emsdk-cache
+
+      - name: Configure
+        run: cmake -B build-wasm -DSK_PLATFORM=wasm -DSK_SKEEPTO_DIR=NONE
+
+      - name: Build
+        run: cmake --build build-wasm --parallel
+
+      - name: Test
+        run: cmake --build build-wasm --target run-tests

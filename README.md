@@ -9,7 +9,10 @@
 **A C++20 spreadsheet engine built to outrun Excel.** Same sources, native or
 **WebAssembly** — browser and Node.js. Used by [Skeepto](https://github.com/Stephane-76/Skeepto)
 and by [Skeepto Python](https://github.com/Stephane-76/SkeeptoPython) (native
-`.xlsx` client, not pandas).
+`.xlsx` client, not pandas). The first user is
+[sk33p](https://github.com/profullstack/sk33p), by
+[Anthony Ettinger](https://github.com/ralyodio) of
+[Profullstack, Inc.](https://profullstack.com).
 
 Excel is a desktop product. This is a **calculation core**: sparse cells,
 index-based rows and columns, shared formulas, incremental recalc. Inserting
@@ -27,6 +30,14 @@ write** `.xlsx`), and the spreadsheet stress tool (`SkPressureSp`). The UI and
 server live in the Skeepto application repo. The Python package lives in
 [SkeeptoPython](https://github.com/Stephane-76/SkeeptoPython).
 
+## First user
+
+Thank you to [Anthony Ettinger](https://github.com/ralyodio) and
+[Profullstack, Inc.](https://profullstack.com), the first user of this engine.
+[sk33p](https://github.com/profullstack/sk33p) is their terminal spreadsheet:
+a Rust TUI on this C++20 core, with the same 344 worksheet functions and
+`.xlsx` read and write.
+
 ## Why this engine
 
 | | What you get |
@@ -34,6 +45,7 @@ server live in the Skeepto application repo. The Python package lives in
 | **Faster than Excel** | Native C++20, not a JavaScript grid. Recalc is a **Kahn** work-queue on the dirty graph (not a full-sheet sweep). Cycles go through **Tarjan SCC** then **Gauss–Seidel**. Shared formulas are pooled. Insert/delete is index-based. Same binary in the browser (WASM) and on the server. |
 | **344 worksheet functions** | Math, stats, text, logical, lookup, date, financial, and **dynamic arrays** (`FILTER`, `SORT`, `UNIQUE`, `MAP`, `REDUCE`, `SCAN`, `XLOOKUP`, `LET`, …). Excel-compatible names. |
 | **Clear API** | One class to create a workbook, write `A1`, compile `=SUM(A1:A2)`, read the result, format, undo, serialize to JSON. Same surface in C++, JavaScript, and Python. |
+| **Larger than Excel** | The grid is not preallocated. Raise `Cst_MaxRow` / `Cst_MaxCol` and rebuild. A MacBook M3 with 128 GB of memory ran a sheet of **50 million rows**. |
 
 ```javascript
 const ss = new SpreadSheet.UISpreadSheet();
@@ -48,6 +60,35 @@ C++ uses the same idea through `tApi` (`CellValue`, sheets, named ranges,
 recalc). WASM exposes ~150 methods on `UISpreadSheet`: cells, fill series,
 rows/columns, copy/paste, CSS format, conditional format, named formulas,
 floating objects, viewport JSON, cooperative recalc.
+
+## Sheet size
+
+Excel stops at **1,048,576 rows × 16,384 columns** (column `XFD`). Skeepto
+uses the same defaults, and they are two constants:
+
+```cpp
+// Libraries/SkSpreadSheet/include/SkTools.hpp
+const tIndex Cst_MaxRow = 1048576;  // rows
+const tIndex Cst_MaxCol = 16384;    // columns
+```
+
+Change them, then rebuild. `tIndex` is a 32-bit signed integer, so each limit
+must stay at or below **2,147,483,647**. A sheet of 50,000,000 rows is:
+
+```cpp
+const tIndex Cst_MaxRow = 50000000;
+const tIndex Cst_MaxCol = 16384;
+```
+
+Only rows and columns that hold cells are stored. A full-column reference
+such as `A:A` still stops at the last used row, so raising the ceiling does
+not turn every formula into a scan of empty space.
+
+On a MacBook M3 with 128 GB of memory, a native build with `Cst_MaxRow` set
+to 50 million opened and used a sheet of that height. The same binary is the
+one that runs under WebAssembly; the browser heap, not the constant, is what
+caps a WASM session. `.xlsx` import and export stay on Excel's grid: a sheet
+past 1,048,576 rows does not round-trip through Excel.
 
 ## 344 worksheet functions
 
@@ -131,7 +172,15 @@ C++17-compatible.
 
 Use a **separate** `-B` directory per generator.
 
+Each script configures the superbuild, compiles every module, then runs the
+SkRoot, SkFormat, and SkSpreadSheet tests. The CMake block under the script is
+that same sequence.
+
 ### Native (macOS / Linux)
+
+```bash
+./compilUnix.sh
+```
 
 ```bash
 cmake -B build-unix
@@ -148,23 +197,44 @@ Workbook fixtures for a complete native test run live in `File/`
 
 ### Xcode
 
+Debug and Release are both built. Tests run the Debug binaries (`xcode/bin/Debug`).
+
+```bash
+./compilXcode.sh
+```
+
 ```bash
 cmake -G Xcode -B build-xcode -DSK_PLATFORM=xcode
 cmake --build build-xcode --parallel
+cmake --build build-xcode --target run-tests
 ```
 
 ### Windows
 
+Debug and Release are both built. Tests run the Debug binaries (`windows\bin\Debug`).
+
+```bat
+compilWindows.cmd
+```
+
 ```bat
 cmake -G "Visual Studio 17 2022" -A x64 -B build-windows -DSK_PLATFORM=windows
 cmake --build build-windows --parallel
+cmake --build build-windows --target run-tests
 ```
 
 ### WebAssembly
 
+Tests run under Node (`node wasm/bin/SkRoot_test` and the SkFormat / SkSpreadSheet twins).
+
+```bash
+./compilWasm.sh
+```
+
 ```bash
 cmake -B build-wasm -DSK_PLATFORM=wasm
 cmake --build build-wasm --parallel
+cmake --build build-wasm --target run-tests
 ```
 
 On Windows the default CMake generator is Visual Studio, which cannot drive
@@ -178,6 +248,7 @@ Optional (Ninja for the parent as well, no MSBuild wrapper):
 ```bat
 cmake -G Ninja -B build-wasm -DSK_PLATFORM=wasm
 cmake --build build-wasm --parallel
+cmake --build build-wasm --target run-tests
 ```
 
 That produces **two** `SkReactSpreadSheet` modules (they must not share a CMake
@@ -241,6 +312,9 @@ pair aborts at runtime.
 
 `SkExcel.js` / `SkExcelLib.js` (`.xlsx` import **and** export) and
 `SkPressureSp.js` (stress tool) land in the same `wasm/bin/` tree.
+`skeepto-sync` also copies `SkExcelLib.js` to `Node/Server/SkExcelLib.cjs`
+(and the matching `.wasm`). Electron converts `.xlsx` with that pair, not
+with `public/SkReactSpreadSheet.wasm`.
 
 ## Coding conventions
 

@@ -32,7 +32,12 @@ void TestSkFormatExcel::TestSkFormatExcelNumber() {
     wFormatString = "0;0;0;@";
     wFormattedNumber = wNumberFormatter->FormatNumber(42.0, wFormatString);
     CPPUNIT_ASSERT_MESSAGE("positive picks first section -> 42", wFormattedNumber == "42");
-    wFormattedNumber = wNumberFormatter->FormatNumber(-3.0, wFormatString);
+    wFormatString = "0\" years\"";
+    wFormattedNumber = wNumberFormatter->FormatNumber(7.0, wFormatString);
+    CPPUNIT_ASSERT_MESSAGE("quoted literal suffix is kept", wFormattedNumber == "7 years");
+    wFormattedNumber = wNumberFormatter->FormatNumber(7.0, "0 years");
+    CPPUNIT_ASSERT_MESSAGE("unquoted literal suffix is kept", wFormattedNumber == "7 years");
+    wFormattedNumber = wNumberFormatter->FormatNumber(-3.0, "0;0;0;@");
     CPPUNIT_ASSERT_MESSAGE("negative picks second section -> abs value formatted", wFormattedNumber == "3");
 
     // Fr format (European mask; display separators follow tLocale — space thousands, comma decimal)
@@ -331,6 +336,17 @@ void TestSkFormatExcel::TestSkFormatExcelDate() {
     wFormatStr = "jjj";
     wFormattedDate = wDateFormatter->FormatDate(wDate(), wFormatStr);
     CPPUNIT_ASSERT_MESSAGE("jjj should match ddd for weekday abbrev", wFormattedDate == wDateFormatter->FormatDate(wDate(), "ddd"));
+
+    CPPUNIT_ASSERT_MESSAGE("uppercase DD/MM/YYYY normalizes to dd/mm/yyyy",
+        NormalizeExcelDateFormatToEnglish("DD/MM/YYYY") == "dd/mm/yyyy");
+    CPPUNIT_ASSERT_MESSAGE("uppercase datetime normalizes",
+        NormalizeExcelDateFormatToEnglish("DD/MM/YYYY HH:MM") == "dd/mm/yyyy hh:mm");
+    CPPUNIT_ASSERT(IsValidExcelDateFormat("DD/MM/YYYY"));
+    CPPUNIT_ASSERT(IsValidExcelDateFormat("MMMM"));
+    wFormattedDate = wDateFormatter->FormatDate(2019, 3, 15, "DD/MM/YYYY");
+    CPPUNIT_ASSERT_MESSAGE("DD/MM/YYYY formats 15/03/2019", wFormattedDate == "15/03/2019");
+    wFormattedDate = wDateFormatter->FormatDate(2019, 3, 15, "MMMM");
+    CPPUNIT_ASSERT_MESSAGE("MMMM is the French month name", wFormattedDate == "Mars");
 
     // Test AddDecimals method
     //cout << "Testing AddDecimals method..." << endl;

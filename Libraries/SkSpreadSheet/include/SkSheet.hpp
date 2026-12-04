@@ -50,6 +50,9 @@ namespace SkSpreadSheet {
         tInt m_ViewZoomScaleNormal = 0;
         //! Excel sheetView showGridLines (default true)
         tBool m_ShowGridLines = true;
+
+		//! Excel sheet tab color (OOXML sheetPr/tabColor rgb, AARRGGBB). 0 means none.
+		tColor m_TabColor = 0;
 	public:
 		/// @brief		Constructor tSheet width Workbook owner and name of sheet.
 		/// @param[in]	sWorkBook tWorkBook*
@@ -133,6 +136,10 @@ namespace SkSpreadSheet {
         /// @brief      Excel sheetView showGridLines.
         void ShowGridLines(tBool sShow);
         tBool ShowGridLines() const;
+
+        /// @brief      Excel sheet tab color (0 = none).
+        void TabColor(tColor sColor);
+        tColor TabColor() const;
 
 		// Row & Col
 		/// @brief		Ensure row for this index.

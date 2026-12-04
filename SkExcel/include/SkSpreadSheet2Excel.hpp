@@ -179,6 +179,10 @@ public:
     /// @param sZoom The zoom scale to set
     /// @return True if successful, false otherwise
     tBool SetSheetZoomScaleNormal(tInt sZoom);
+    /// @brief Set sheet tab color (OOXML sheetPr/tabColor). 0 clears it.
+    /// @param sColor AARRGGBB
+    /// @return True if successful, false otherwise
+    tBool SetSheetTabColor(tColor sColor);
     /// @brief Set workbook default font
     /// @param sFontName The font name to set
     /// @param sSizePt The font size to set

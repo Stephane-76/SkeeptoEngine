@@ -457,6 +457,12 @@ namespace SkSpreadSheet {
         /// @param[in]  sNewName tString
         /// @return     tBool
         tBool UndoRenameSheet(tString sName, tString sNewName);
+
+        /// @brief      Set a sheet tab color. 0 clears it.
+        /// @param[in]  sName tString
+        /// @param[in]  sColor tColor AARRGGBB
+        /// @return     tBool
+        tBool UndoSheetTabColor(tString sName, tColor sColor);
         
         /// @brief      Swap or move sheets (insert-after when sInsertAfter is true).
         /// @param[in]  sName1 tString

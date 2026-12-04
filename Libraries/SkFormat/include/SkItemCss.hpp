@@ -9,6 +9,8 @@
 #include <SkAllocator.hpp>
 #include <SkFormatApi.hpp>
 
+#include <algorithm>
+
 using namespace SkRoot;
 
 namespace SkFormat {

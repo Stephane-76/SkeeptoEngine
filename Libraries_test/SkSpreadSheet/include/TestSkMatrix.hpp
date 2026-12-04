@@ -33,6 +33,8 @@ class TestSkMatrix : public CPPUNIT_NS::TestFixture {
 	CPPUNIT_TEST(TestMatrixMinusMatrix);
 	CPPUNIT_TEST(TestMatrixMultiplyScalar);
 	CPPUNIT_TEST(TestMatrixMultiplyMatrix);
+	CPPUNIT_TEST(TestMatrixPowerScalar);
+	CPPUNIT_TEST(TestMatrixPowerMatrix);
 	CPPUNIT_TEST(TestMatrixDivideScalar);
 	CPPUNIT_TEST(TestMatrixDivideMatrix);
 	CPPUNIT_TEST(TestMatrixUnaryMinus);
@@ -110,6 +112,8 @@ private:
 	void TestMatrixMinusMatrix();
 	void TestMatrixMultiplyScalar();
 	void TestMatrixMultiplyMatrix();
+	void TestMatrixPowerScalar();
+	void TestMatrixPowerMatrix();
 	void TestMatrixDivideScalar();
 	void TestMatrixDivideMatrix();
 	void TestMatrixUnaryMinus();

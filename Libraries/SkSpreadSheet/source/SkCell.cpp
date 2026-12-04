@@ -743,6 +743,7 @@ namespace SkSpreadSheet {
 			case tKind::Minus: 
 			case tKind::Times: 
 			case tKind::Divide:
+			case tKind::Power:
             case tKind::UnaryMinus: 
 			case tKind::Equal:
 			case tKind::NotEqual:
@@ -806,6 +807,7 @@ namespace SkSpreadSheet {
                         const bool wIsArith =
                             (wOpKind == tKind::Plus) || (wOpKind == tKind::Minus) ||
                             (wOpKind == tKind::Times) || (wOpKind == tKind::Divide) ||
+                            (wOpKind == tKind::Power) ||
                             (wOpKind == tKind::Ampersand);
                         const bool wIsCmp =
                             (wOpKind == tKind::Equal) || (wOpKind == tKind::NotEqual) ||
@@ -876,6 +878,7 @@ namespace SkSpreadSheet {
                                         case tKind::Minus:              wV = wL - wR; break;
                                         case tKind::Times:              wV = wL * wR; break;
                                         case tKind::Divide:             wV = wL / wR; break;
+                                        case tKind::Power:              wV = VariantPower(wL, wR); break;
                                         case tKind::Ampersand:          wV = Ampersand(wL, wR); break;
                                         case tKind::Equal:              wV = tVariant((tBool)(wL == wR)); break;
                                         case tKind::NotEqual:           wV = tVariant((tBool)!(wL == wR)); break;
@@ -1084,6 +1087,9 @@ namespace SkSpreadSheet {
                                         case tKind::Divide:
                                             wMatrixTop.Divide(&wMatrixWork, wResultRect);
                                             break;
+                                        case tKind::Power:
+                                            wMatrixTop.Power(&wMatrixWork, wResultRect);
+                                            break;
                                         case tKind::Ampersand:
                                             wMatrixTop.Ampersand(&wMatrixWork, wResultRect);
                                             break;
@@ -1117,6 +1123,7 @@ namespace SkSpreadSheet {
                                         case tKind::Minus:  wMatrix.Minus(wScalar, wResultRect, wScalarOnLeft); break;
                                         case tKind::Times:  wMatrix.Multiply(wScalar, wResultRect); break;
                                         case tKind::Divide: wMatrix.Divide(wScalar, wResultRect, wScalarOnLeft); break;
+                                        case tKind::Power:  wMatrix.Power(wScalar, wResultRect, wScalarOnLeft); break;
                                         case tKind::Ampersand: wMatrix.Ampersand(wScalar, wResultRect, wScalarOnLeft); break;
                                         default: break;
                                     }
@@ -1241,6 +1248,10 @@ namespace SkSpreadSheet {
                             wValue = wTopValue / wVariantWork;
                             break;
                         }
+                        case tKind::Power: {
+                            wValue = VariantPower(wTopValue, wVariantWork);
+                            break;
+                        }
                         case tKind::Equal: {
                             wValue = wTopValue == wVariantWork;
                             break;
@@ -1310,6 +1321,10 @@ namespace SkSpreadSheet {
                                     wValue = wTopClass->Operator_divide(true,wVariantWork);
                                     break;
                                 }
+                                case tKind::Power: {
+                                    wValue.SetError(tClassError(tTypeError::t_value, ""));
+                                    break;
+                                }
                                 default: { break;  }
                             }
                             // OPTIMIZATION: Always replace for these operators (no need to check again)
@@ -1348,6 +1363,10 @@ namespace SkSpreadSheet {
                                     }
                                     case tKind::Divide: {
                                         wValue = wWorkClass->Operator_divide(false, wTopVariant);
+                                        break;
+                                    }
+                                    case tKind::Power: {
+                                        wValue.SetError(tClassError(tTypeError::t_value, ""));
                                         break;
                                     }
                                     default: { break;  }

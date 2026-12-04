@@ -284,6 +284,8 @@ namespace SkRoot {
         // Excel "&" concatenation operator: coerces both operands to text
         // before concatenating (unlike "+", which keeps numeric semantics).
         friend tVariant Ampersand(const tVariant& sVariant1, const tVariant& sVariant2);
+        // Excel exponentiation (operator ^ and POWER). #NUM! when the result is not real or not finite.
+        friend tVariant VariantPower(const tVariant& sBase, const tVariant& sExponent);
     };
 
     typedef vector<tVariant> tVectorVariant;

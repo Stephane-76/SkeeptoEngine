@@ -220,6 +220,14 @@ namespace SkSpreadSheet {
         /// @brief      Get the list of sheets
         /// @return     tString list of sheets
         tString _SheetsList();
+
+        /// @brief      Sheet tab colors as JSON object { name: AARRGGBB }. Omitted when 0.
+        tString _SheetTabColors();
+
+        /// @brief      Set a sheet tab color. 0 clears it.
+        /// @param[in]  sName tString
+        /// @param[in]  sColor tColor AARRGGBB
+        tBool _SetSheetTabColor(tString sName, tColor sColor);
         
         // Cells ==============================================================
         /// @brief      Set the value of a cell

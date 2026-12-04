@@ -110,6 +110,9 @@ inline constexpr const char* kJsonKeySplitViewPrevH = "sph";
 inline constexpr const char* kJsonKeySplitViewCaptured = "scp";
 inline constexpr const char* kJsonKeyViewZoom = "viewZoom";
 inline constexpr const char* kJsonKeyShowGridLines = "showGridLines";
+inline constexpr const char* kJsonKeyTabColor = "tabColor";
+inline constexpr const char* kJsonKeyTabColorValue = "tc";
+inline constexpr const char* kJsonKeyOldTabColor = "otc";
 
 // Sheet print layout JSON (tPrintParameters); stable camelCase independent of jsondebugkey wire keys.
 inline constexpr const char* kJsonKeyPaperSize = "paperSize";

@@ -372,6 +372,16 @@ void TestSkFunction::TestFunctionDate() {
     CPPUNIT_ASSERT(wOk);
     CPPUNIT_ASSERT_EQUAL(tClassDate(2024, 1, 1).WeekNum(), m_Api->CellValue("N7").Int());
 
+    // WEEKNUM return_type 21 is the ISO week (Excel). 2019-03-15 is ISO week 11.
+    wOk = m_Api->UndoCellValue("N7", "=WEEKNUM(DATE(2019,3,15),21)");
+    CPPUNIT_ASSERT(wOk);
+    CPPUNIT_ASSERT_EQUAL(tClassDate(2019, 3, 15).WeekNum(), m_Api->CellValue("N7").Int());
+    CPPUNIT_ASSERT_EQUAL(11, m_Api->CellValue("N7").Int());
+    // System 1, week starts Sunday: 6 Jan 2019 is the first Sunday of week 2.
+    wOk = m_Api->UndoCellValue("N7", "=WEEKNUM(DATE(2019,1,6),1)");
+    CPPUNIT_ASSERT(wOk);
+    CPPUNIT_ASSERT_EQUAL(2, m_Api->CellValue("N7").Int());
+
     wOk = m_Api->UndoCellValue("N8", "=TIMEVALUE(\"12:30:00\")");
     CPPUNIT_ASSERT(wOk);
     CPPUNIT_ASSERT_DOUBLES_EQUAL(0.5 + 30.0 / 1440.0, m_Api->CellValue("N8").Double(), 1e-12);
@@ -1340,6 +1350,50 @@ void TestSkFunction::TestFunctionMath() {
     m_Api->UndoCellValue("A13", "=POWER(2.5,2.5)");
     wVariant = m_Api->CellValue("A13");
     CPPUNIT_ASSERT_DOUBLES_EQUAL(wVariant.Double(), pow(2.5, 2.5), 0.0001); // Test with doubles
+
+    // Exponentiation operator ^. Excel: tighter than *, left-associative, unary minus tighter than ^.
+    // Isolated on column AA so this long fixture can keep reusing A/B below.
+    m_Api->UndoCellValue("AA1", "=2^3");
+    wVariant = m_Api->CellValue("AA1");
+    CPPUNIT_ASSERT_EQUAL(wVariant.Int(), 8);
+
+    m_Api->UndoCellValue("AA2", "=2*3^2");
+    wVariant = m_Api->CellValue("AA2");
+    CPPUNIT_ASSERT_EQUAL(wVariant.Int(), 18); // 2*(3^2)
+
+    m_Api->UndoCellValue("AA3", "=2^3*2");
+    wVariant = m_Api->CellValue("AA3");
+    CPPUNIT_ASSERT_EQUAL(wVariant.Int(), 16); // (2^3)*2
+
+    m_Api->UndoCellValue("AA4", "=2^3^2");
+    wVariant = m_Api->CellValue("AA4");
+    CPPUNIT_ASSERT_EQUAL(wVariant.Int(), 64); // (2^3)^2, left to right
+
+    m_Api->UndoCellValue("AA5", "=2^(3^2)");
+    wVariant = m_Api->CellValue("AA5");
+    CPPUNIT_ASSERT_EQUAL(wVariant.Int(), 512);
+
+    m_Api->UndoCellValue("AA6", "=-2^2");
+    wVariant = m_Api->CellValue("AA6");
+    CPPUNIT_ASSERT_EQUAL(wVariant.Int(), 4); // (-2)^2
+
+    m_Api->UndoCellValue("AA7", "=2^-2");
+    wVariant = m_Api->CellValue("AA7");
+    CPPUNIT_ASSERT_DOUBLES_EQUAL(wVariant.Double(), 0.25, 0.0001);
+
+    m_Api->UndoCellValue("AA8", "=50%^2");
+    wVariant = m_Api->CellValue("AA8");
+    CPPUNIT_ASSERT_DOUBLES_EQUAL(wVariant.Double(), 0.25, 0.0001); // (50%)^2
+
+    m_Api->UndoCellValue("AA9", "=(-2)^0.5");
+    wVariant = m_Api->CellValue("AA9");
+    CPPUNIT_ASSERT(wVariant.IsError());
+    CPPUNIT_ASSERT_EQUAL(wVariant.Error().Code(), tTypeError::t_num);
+
+    m_Api->UndoCellValue("AA10", 5);
+    m_Api->UndoCellValue("AA11", "=AA10^2");
+    wVariant = m_Api->CellValue("AA11");
+    CPPUNIT_ASSERT_EQUAL(wVariant.Int(), 25);
     
     // Test PRODUCT function
     m_Api->UndoCellValue("A14", "=PRODUCT(2,3,4)");

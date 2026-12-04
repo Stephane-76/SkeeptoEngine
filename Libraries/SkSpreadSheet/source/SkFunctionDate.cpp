@@ -119,6 +119,37 @@ tBool MonthsOffsetFromMonthArg(const tVariant& v, tInt& sOut) {
 	return false;
 }
 
+// Excel WEEKNUM system 1: the week that contains January 1 is week 1.
+// return_type 1/17 Sunday, 2/11 Monday, 12..16 Tuesday..Saturday.
+static tInt ExcelWeekNumSystem1(tClassDate sDate, tInt sReturnType) {
+    tInt wWeekStarts = 0; // 0 = Sunday
+    switch (sReturnType) {
+        case 1: case 17: wWeekStarts = 0; break;
+        case 2: case 11: wWeekStarts = 1; break;
+        case 12: wWeekStarts = 2; break;
+        case 13: wWeekStarts = 3; break;
+        case 14: wWeekStarts = 4; break;
+        case 15: wWeekStarts = 5; break;
+        case 16: wWeekStarts = 6; break;
+        default: wWeekStarts = 0; break;
+    }
+    const tInt wYear = sDate.Year();
+    const tInt wMonth = sDate.Month();
+    const tInt wDay = sDate.Day();
+    static const tInt kMonthDays[] = {0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    const tBool wLeap = (wYear % 4 == 0 && wYear % 100 != 0) || (wYear % 400 == 0);
+    tInt wYday = wDay - 1;
+    for (tInt wM = 1; wM < wMonth; ++wM) {
+        wYday += kMonthDays[wM];
+    }
+    if (wLeap && wMonth > 2) {
+        wYday += 1;
+    }
+    const tInt wJanDow = tClassDate(wYear, 1, 1).DayWeek(); // 0 = Sunday
+    const tInt wDelta = (wJanDow - wWeekStarts + 7) % 7;
+    return (wYday + wDelta) / 7 + 1;
+}
+
 } // namespace
 
 	tFunctionSpillKind tFunctionDate::SpillKind() const {
@@ -287,14 +318,31 @@ tBool MonthsOffsetFromMonthArg(const tVariant& v, tInt& sOut) {
     
     tStackElem tFunctionWeekNum::Call(tStackElems* sStackElems, tShort sNbArg) {
         std::vector<tStackElem> wArgs = PopArgs(sStackElems, sNbArg);
-        if (wArgs.size() != 1) {
+        if (wArgs.size() < 1 || wArgs.size() > 2) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_arg, ""))));
         }
+        // RPN: serial_number [return_type] WEEKNUM -> wArgs[0] is return_type when present.
         tVariant wArg;
-        if (!StackElemToVariant(wArgs[0], wArg)) return(tStackElem(tVariant(tClassError(tTypeError::t_arg, ""))));
+        tInt wReturnType = 21;
+        if (wArgs.size() == 1) {
+            if (!StackElemToVariant(wArgs[0], wArg)) return(tStackElem(tVariant(tClassError(tTypeError::t_arg, ""))));
+        } else {
+            if (!StackElemToInt(wArgs[0], wReturnType))
+                return(tStackElem(tVariant(tClassError(tTypeError::t_arg, "WEEKNUM: return_type must be numeric"))));
+            const tBool wValid =
+                wReturnType == 1 || wReturnType == 2 || wReturnType == 21 ||
+                (wReturnType >= 11 && wReturnType <= 17);
+            if (!wValid)
+                return(tStackElem(tVariant(tClassError(tTypeError::t_num, "#NUM!"))));
+            if (!StackElemToVariant(wArgs[1], wArg)) return(tStackElem(tVariant(tClassError(tTypeError::t_arg, ""))));
+        }
         if (wArg.IsDate()) {
             tClassDate wDate(wArg.Date());
-            return(tStackElem(tVariant(wDate.WeekNum())));
+            // One argument keeps the historical ISO week (same as ISOWEEKNUM / return_type 21).
+            if (wArgs.size() == 1 || wReturnType == 21) {
+                return(tStackElem(tVariant(wDate.WeekNum())));
+            }
+            return(tStackElem(tVariant(ExcelWeekNumSystem1(wDate, wReturnType))));
         }
         return(tStackElem(wArg));
     }

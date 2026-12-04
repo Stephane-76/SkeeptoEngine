@@ -258,6 +258,9 @@ static tBool ClosestSkRootKeyFromExcelNumberMask(const tString& sMaskNorm, const
     }
     if (wRoot == nullptr) return false;
     if (wRoot->IsValidExcelDate(sMaskNorm)) return false;
+    // Quoted literals (0" years") must stay on the Excel format path. Stripping them
+    // leaves a bare "0", which then displays the number without the suffix.
+    if (sMaskNorm.find('"') != tString::npos) return false;
 
     tString work = sMaskNorm;
     tSize semi = work.find(';');
@@ -649,7 +652,14 @@ tString tExcelPugiXMLReader::BuildCssForStyle(tInt sStyleIdx) const {
                 }
                 return out;
                 };
-                tString wEscaped = escapeCss(wUnescaped);
+                // The CSS lexer ends a double-quoted format-string at the first '"',
+                // so 0" years" cannot be stored with its quotes. Drop the quote
+                // characters (keep the literal) and let the number formatter append it.
+                tString wForCss = wUnescaped;
+                if (wForCss.find('"') != tString::npos) {
+                    wForCss.erase(std::remove(wForCss.begin(), wForCss.end(), '"'), wForCss.end());
+                }
+                tString wEscaped = escapeCss(wForCss);
                 wCss << "format-string:\"" << wEscaped << "\";";
                 }
             }

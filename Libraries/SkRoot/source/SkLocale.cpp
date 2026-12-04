@@ -7,6 +7,7 @@
 
 #include "../include/SkLocale.hpp"
 #include "../include/SkApplication.hpp"
+#include <cctype>
 
 namespace SkRoot {
 
@@ -43,12 +44,41 @@ namespace SkRoot {
         }
     }
 
-    // Locale-independent Excel token normalization (French j/a, etc. -> English d/y). Used by SkFormatDate and m_ExcelFormatDate* defaults.
+    // Locale-independent Excel token normalization (French j/a, etc. -> English d/y).
+    // Excel format codes are case-insensitive: DD/MM/YYYY and MMMM are the same as dd/mm/yyyy and mmmm.
+    // Quoted text, backslash escapes and [...] sections are left unchanged.
     tString tLocale::NormalizeExcelDateFormatToEnglish(const tString& sFormatString) {
         tString out;
         out.reserve(sFormatString.size());
+        bool wInQuotes = false;
         for (tSize i = 0; i < sFormatString.size(); ) {
-            if (i + 4 < sFormatString.size()) {
+            const tChar c = sFormatString[i];
+            if (c == '"') {
+                wInQuotes = !wInQuotes;
+                out += c;
+                ++i;
+                continue;
+            }
+            if (!wInQuotes && c == '\\' && i + 1 < sFormatString.size()) {
+                out += c;
+                out += sFormatString[i + 1];
+                i += 2;
+                continue;
+            }
+            if (!wInQuotes && c == '[') {
+                out += c;
+                ++i;
+                while (i < sFormatString.size() && sFormatString[i] != ']') {
+                    out += sFormatString[i];
+                    ++i;
+                }
+                if (i < sFormatString.size()) {
+                    out += sFormatString[i];
+                    ++i;
+                }
+                continue;
+            }
+            if (!wInQuotes && i + 4 < sFormatString.size()) {
                 const tString wToken5 = sFormatString.substr(i, 5);
                 if (wToken5 == "AM/PM" || wToken5 == "am/pm") {
                     out += wToken5;
@@ -56,7 +86,7 @@ namespace SkRoot {
                     continue;
                 }
             }
-            if (i + 2 < sFormatString.size()) {
+            if (!wInQuotes && i + 2 < sFormatString.size()) {
                 const tString wToken3 = sFormatString.substr(i, 3);
                 if (wToken3 == "A/P" || wToken3 == "a/p") {
                     out += wToken3;
@@ -64,34 +94,35 @@ namespace SkRoot {
                     continue;
                 }
             }
-            const tChar c = sFormatString[i];
-            if (c == 'j' || c == 'J') {
-                tSize wEnd = i;
-                while (wEnd < sFormatString.size() && sFormatString[wEnd] == c) {
-                    ++wEnd;
+            if (!wInQuotes) {
+                const tChar wLower = static_cast<tChar>(std::tolower(static_cast<unsigned char>(c)));
+                tChar wMapped = 0;
+                if (wLower == 'j' || wLower == 'd') wMapped = 'd';
+                else if (wLower == 'a' || wLower == 'y') wMapped = 'y';
+                else if (wLower == 'm') wMapped = 'm';
+                else if (wLower == 'h') wMapped = 'h';
+                else if (wLower == 's') wMapped = 's';
+                if (wMapped != 0) {
+                    tSize wEnd = i;
+                    while (wEnd < sFormatString.size()) {
+                        const tChar wCh = static_cast<tChar>(std::tolower(static_cast<unsigned char>(sFormatString[wEnd])));
+                        if (wCh != wLower) break;
+                        ++wEnd;
+                    }
+                    out.append(wEnd - i, wMapped);
+                    i = wEnd;
+                    continue;
                 }
-                const tSize wLen = wEnd - i;
-                out.append(wLen, static_cast<tChar>(c == 'j' ? 'd' : 'D'));
-                i = wEnd;
-            } else if (c == 'a' || c == 'A') {
-                tSize wEnd = i;
-                while (wEnd < sFormatString.size() && sFormatString[wEnd] == c) {
-                    ++wEnd;
-                }
-                const tSize wLen = wEnd - i;
-                out.append(wLen, static_cast<tChar>(c == 'a' ? 'y' : 'Y'));
-                i = wEnd;
-            } else {
-                out += c;
-                ++i;
             }
+            out += c;
+            ++i;
         }
         return out;
     }
 
     
     tLocale::tLocale() : tClass() {
-        Lang("fr");
+        Lang("us");
     }
 
     void tLocale::Lang(tString sLang) {

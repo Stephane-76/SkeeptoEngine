@@ -35,6 +35,7 @@ namespace SkSpreadSheet {
         SplitClear();
         m_ViewZoomScaleNormal = 0;
         m_ShowGridLines = true;
+        m_TabColor = 0;
         m_Orientation = tPrintOrientation::Portrait;
         m_FitToPage = true;
 	}
@@ -94,6 +95,14 @@ namespace SkSpreadSheet {
 
     tBool tSheet::ShowGridLines() const {
         return m_ShowGridLines;
+    }
+
+    void tSheet::TabColor(tColor sColor) {
+        m_TabColor = sColor;
+    }
+
+    tColor tSheet::TabColor() const {
+        return m_TabColor;
     }
 	
     // ColRow ================================================================
@@ -256,6 +265,10 @@ namespace SkSpreadSheet {
 			sWriter->Key(kJsonKeyShowGridLines);
 			sWriter->Bool(false);
 		}
+		if (m_TabColor != 0) {
+			sWriter->Key(kJsonKeyTabColor);
+			sWriter->Uint(m_TabColor);
+		}
 	}
 
 	void tSheet::Json(const Value& sValue) {
@@ -279,6 +292,9 @@ namespace SkSpreadSheet {
 		}
 		if (sValue.HasMember(kJsonKeyShowGridLines)) {
 			ShowGridLines(sValue[kJsonKeyShowGridLines].GetBool());
+		}
+		if (sValue.HasMember(kJsonKeyTabColor) && sValue[kJsonKeyTabColor].IsUint()) {
+			TabColor(sValue[kJsonKeyTabColor].GetUint());
 		}
 	}
 

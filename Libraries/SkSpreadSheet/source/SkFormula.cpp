@@ -849,6 +849,7 @@ namespace SkSpreadSheet {
             case tKind::Minus: break;
             case tKind::Times: break;
             case tKind::Divide: break;
+            case tKind::Power: break;
             case tKind::UnaryMinus: break;
             case tKind::Equal:  break;
             case tKind::NotEqual: wTokenLex = "<>"; break;

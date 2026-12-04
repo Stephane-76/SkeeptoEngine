@@ -106,6 +106,40 @@ EM_JS(void, sker_js_on_cell_change, (const char* utf8), {
 // #define DebugInterfaceJsonDump
 
 namespace SkSpreadSheet {
+
+namespace {
+// Accept "#RRGGBB", "RRGGBB", "#AARRGGBB" or "AARRGGBB". Empty clears the tab color.
+tColor TabColorFromText(const tString& sText) {
+    tString wHex = sText;
+    if (!wHex.empty() && wHex[0] == '#') {
+        wHex = wHex.substr(1);
+    }
+    if (wHex.empty() || wHex == "0") {
+        return 0;
+    }
+    if (wHex.size() != 6 && wHex.size() != 8) {
+        return 0;
+    }
+    for (char wCh : wHex) {
+        if (!std::isxdigit(static_cast<unsigned char>(wCh))) {
+            return 0;
+        }
+    }
+    unsigned long wValue = std::stoul(wHex, nullptr, 16);
+    if (wHex.size() == 6) {
+        wValue |= 0xFF000000ul;
+    }
+    return static_cast<tColor>(wValue);
+}
+
+tColor TabColorFromNumber(double sValue) {
+    if (!(sValue > 0.0) || sValue >= 4294967296.0) {
+        return 0;
+    }
+    return static_cast<tColor>(sValue);
+}
+} // namespace
+
 #ifdef __EMSCRIPTEN__
 // Binding code
 EMSCRIPTEN_BINDINGS(Module) {
@@ -164,6 +198,19 @@ EMSCRIPTEN_BINDINGS(Module) {
         }))
         .function("DeleteSheet", &tUISpreadSheet::_DeleteSheet)
         .function("SheetsList", &tUISpreadSheet::_SheetsList)
+        .function("SheetTabColors", &tUISpreadSheet::_SheetTabColors)
+        .function("SetSheetTabColor", emscripten::optional_override([](tUISpreadSheet& self,
+                                                                       emscripten::val sName,
+                                                                       emscripten::val sColor) -> tBool {
+            const tString wName = sName.as<std::string>();
+            tColor wColor = 0;
+            if (sColor.isString()) {
+                wColor = TabColorFromText(sColor.as<std::string>());
+            } else if (!sColor.isUndefined() && !sColor.isNull() && sColor.isNumber()) {
+                wColor = TabColorFromNumber(sColor.as<double>());
+            }
+            return self._SetSheetTabColor(wName, wColor);
+        }))
     
         // Cell ===============================================================
         // Value: use emscripten::val for JS strings — const char* is not a registered embind type (UnboundTypeError PKc);
@@ -932,6 +979,47 @@ void tUISpreadSheet::_OnCellChange(tCell* sCell,tVariant& sValue) {
 
     tString tUISpreadSheet::_SheetsList() {
         return(JsonSheets());
+    }
+
+    tString tUISpreadSheet::_SheetTabColors() {
+        StringBuffer wBuffer;
+        Writer<StringBuffer> wWriter(wBuffer);
+        wWriter.StartObject();
+        if (tWorkBook* wWorkBook = ActiveWorkBook()) {
+            for (tSheet* wSheet : wWorkBook->VectorPtSheet()) {
+                if (wSheet == nullptr) {
+                    continue;
+                }
+                const tColor wColor = wSheet->TabColor();
+                if (wColor == 0) {
+                    continue;
+                }
+                wWriter.Key(wSheet->Name().c_str());
+                wWriter.Uint(wColor);
+            }
+        }
+        wWriter.EndObject();
+        return wBuffer.GetString();
+    }
+
+    tBool tUISpreadSheet::_SetSheetTabColor(tString sName, tColor sColor) {
+        tWorkBook* wWorkBook = ActiveWorkBook();
+        if (wWorkBook == nullptr) {
+            return false;
+        }
+        tSheet* wSheet = wWorkBook->Sheet(sName);
+        if (wSheet == nullptr) {
+            return false;
+        }
+        // Same color: do not push an undo, and do not retag the previous one.
+        if (wSheet->TabColor() == sColor) {
+            return true;
+        }
+        if (UndoSheetTabColor(sName, sColor)) {
+            FixUndoExtra();
+            return true;
+        }
+        return false;
     }
 
     void tUISpreadSheet::FixUndoExtra() {
@@ -2773,6 +2861,24 @@ void tUISpreadSheet::_OnCellChange(tCell* sCell,tVariant& sValue) {
             {"SheetsList", [](tUISpreadSheet* self, const Document&) -> tString {
                 tString result = self->_SheetsList();
                 return JsonObjectResult(result);
+            }},
+            {"SheetTabColors", [](tUISpreadSheet* self, const Document&) -> tString {
+                return JsonObjectResult(self->_SheetTabColors());
+            }},
+            {"SetSheetTabColor", [](tUISpreadSheet* self, const Document& params) -> tString {
+                tString name = params["name"].GetString();
+                tColor color = 0;
+                if (params.HasMember("color")) {
+                    const Value& wColor = params["color"];
+                    if (wColor.IsString()) {
+                        color = TabColorFromText(wColor.GetString());
+                    } else if (wColor.IsUint()) {
+                        color = wColor.GetUint();
+                    } else if (wColor.IsNumber() && wColor.GetDouble() > 0.0) {
+                        color = TabColorFromNumber(wColor.GetDouble());
+                    }
+                }
+                return JsonBoolResult(self->_SetSheetTabColor(name, color));
             }},
             
             // Cell operations

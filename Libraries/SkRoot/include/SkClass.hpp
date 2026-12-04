@@ -19,6 +19,8 @@
 
 #include "SkTypes.hpp"
 
+#include <algorithm>
+
 namespace SkRoot {
     //=========================================================================
     //! Ancestor Class for all program SkRoot 

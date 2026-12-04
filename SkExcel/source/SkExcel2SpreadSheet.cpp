@@ -2002,6 +2002,25 @@ void tExcel2SpreadSheet::ProcessSheet(const tExcelPugiXMLReader& sReader, tInt s
     if (pugi::xml_node wWsRoot = wDoc.child("worksheet")) {
         if (tSheet* wTargetSheet = sApi.ActiveSheet()) {
             ImportSheetPrintSettings(wWsRoot, wTargetSheet);
+            if (pugi::xml_node wSheetPr = ChildByLocalName(wWsRoot, "sheetPr")) {
+                if (pugi::xml_node wTabColor = ChildByLocalName(wSheetPr, "tabColor")) {
+                    const tString wHex = sReader.ResolveColorFromXmlNode(wTabColor);
+                    tBool wHexOk = (wHex.size() == 6 || wHex.size() == 8);
+                    for (char wCh : wHex) {
+                        if (!std::isxdigit(static_cast<unsigned char>(wCh))) {
+                            wHexOk = false;
+                            break;
+                        }
+                    }
+                    if (wHexOk) {
+                        unsigned long wValue = std::stoul(wHex, nullptr, 16);
+                        if (wHex.size() == 6) {
+                            wValue |= 0xFF000000ul;
+                        }
+                        wTargetSheet->TabColor(static_cast<tColor>(wValue));
+                    }
+                }
+            }
             if (pugi::xml_node wSheetViews = wWsRoot.child("sheetViews")) {
                 for (pugi::xml_node wSheetView : wSheetViews.children("sheetView")) {
                     if (wSheetView.attribute("zoomScaleNormal")) {
@@ -2851,7 +2870,23 @@ void tExcel2SpreadSheet::ProcessSheet(const tExcelPugiXMLReader& sReader, tInt s
                 if (!wOoxmlSpillSlaveNoFormulaText && !wValueStr.empty()) {
                     tVariant wVariant;
                     if (ParseOoxmlCellValueToVariant(wValueStr, wSAttr, wTAttr, sReader, wVariant)) {
-                        sApi.CellValue(wRowIdx, wColIdx, wVariant);
+                        // OOXML string cells stay text. Excel quote-prefix cells (style
+                        // quotePrefix="1", often inlineStr) store formula-looking labels
+                        // such as "=TODAY()" with no <f>. CellValue() would compile that.
+                        const tString wTypeAttr = (wTAttr != nullptr) ? tString(wTAttr) : tString();
+                        const tBool wOoxmlText =
+                            wTypeAttr == "inlineStr" || wTypeAttr == "s" || wTypeAttr == "str";
+                        const tBool wQuotePrefixText =
+                            wVariant.IsString() && !wVariant.String().empty()
+                            && wVariant.String().front() == '=';
+                        if (wVariant.IsString() && (wOoxmlText || wQuotePrefixText)) {
+                            if (tCell* wCell = sApi.EnsureCell(wRowIdx, wColIdx)) {
+                                wCell->ClearFormulaAndVariant();
+                                wCell->Value(wVariant);
+                            }
+                        } else {
+                            sApi.CellValue(wRowIdx, wColIdx, wVariant);
+                        }
                     }
 #ifdef debugvalue
                     // Debug

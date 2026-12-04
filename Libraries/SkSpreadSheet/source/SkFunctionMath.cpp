@@ -3939,25 +3939,8 @@ namespace SkSpreadSheet {
             wIndex++;
         }
         
-        // Calculate power
-        tDouble wBaseVal = wBase.IsInt() ? static_cast<tDouble>(wBase.Int()) : wBase.Double();
-        tDouble wExpVal = wExponent.IsInt() ? static_cast<tDouble>(wExponent.Int()) : wExponent.Double();
-        tDouble wResult = pow(wBaseVal, wExpVal);
-        
-        // Check for errors (infinity, NaN)
-        if (!isfinite(wResult)) {
-            wValue.SetError(tClassError(tTypeError::t_num, ""));
-            return(tStackElem(wValue));
-        }
-        
-        // Return integer if both inputs were integers and result is whole number
-        if (wBase.IsInt() && wExponent.IsInt() && wResult == floor(wResult)) {
-            wValue.SetInt(static_cast<tInt>(wResult));
-        } else {
-            wValue.SetDouble(wResult);
-        }
-        
-        return(tStackElem(wValue));
+        // Same rules as the ^ operator (integer result, #NUM! on a non-real power).
+        return(tStackElem(VariantPower(wBase, wExponent)));
     };
 
     // Helper function to convert string to number if possible (Excel behavior)

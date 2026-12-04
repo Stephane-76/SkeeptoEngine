@@ -976,6 +976,41 @@ void TestSkMatrix::TestMatrixMultiplyMatrix() {
 	CPPUNIT_ASSERT_MESSAGE("Matrix*Matrix F2", VariantNumericEq(m_Api->CellValue(2, 6), 20.0));
 }
 
+void TestSkMatrix::TestMatrixPowerScalar() {
+	m_Api->UndoCellValue("A1", 2);
+	m_Api->UndoCellValue("B1", 3);
+	m_Api->UndoCellValue("A2", 4);
+	m_Api->UndoCellValue("B2", 5);
+
+	// =A1:B2^2 -> 4, 9, 16, 25
+	m_Api->UndoCellValue("D1", "=A1:B2^2");
+
+	CPPUNIT_ASSERT_MESSAGE("Matrix^Scalar D1", VariantNumericEq(m_Api->CellValue(1, 4), 4.0));
+	CPPUNIT_ASSERT_MESSAGE("Matrix^Scalar E1", VariantNumericEq(m_Api->CellValue(1, 5), 9.0));
+	CPPUNIT_ASSERT_MESSAGE("Matrix^Scalar D2", VariantNumericEq(m_Api->CellValue(2, 4), 16.0));
+	CPPUNIT_ASSERT_MESSAGE("Matrix^Scalar E2", VariantNumericEq(m_Api->CellValue(2, 5), 25.0));
+}
+
+void TestSkMatrix::TestMatrixPowerMatrix() {
+	m_Api->UndoCellValue("A1", 2);
+	m_Api->UndoCellValue("B1", 3);
+	m_Api->UndoCellValue("A2", 4);
+	m_Api->UndoCellValue("B2", 5);
+
+	m_Api->UndoCellValue("C1", 2);
+	m_Api->UndoCellValue("D1", 1);
+	m_Api->UndoCellValue("C2", 2);
+	m_Api->UndoCellValue("D2", 0);
+
+	// Element-wise: 2^2, 3^1, 4^2, 5^0
+	m_Api->UndoCellValue("E1", "=A1:B2^C1:D2");
+
+	CPPUNIT_ASSERT_MESSAGE("Matrix^Matrix E1", VariantNumericEq(m_Api->CellValue(1, 5), 4.0));
+	CPPUNIT_ASSERT_MESSAGE("Matrix^Matrix F1", VariantNumericEq(m_Api->CellValue(1, 6), 3.0));
+	CPPUNIT_ASSERT_MESSAGE("Matrix^Matrix E2", VariantNumericEq(m_Api->CellValue(2, 5), 16.0));
+	CPPUNIT_ASSERT_MESSAGE("Matrix^Matrix F2", VariantNumericEq(m_Api->CellValue(2, 6), 1.0));
+}
+
 void TestSkMatrix::TestMatrixDivideScalar() {
 	// Create a 2x2 matrix with values 10, 20, 30, 40
 	m_Api->UndoCellValue("A1", 10);

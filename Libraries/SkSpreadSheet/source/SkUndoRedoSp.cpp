@@ -6941,6 +6941,73 @@ void UndoWriteSheetSh(Writer<StringBuffer>* sWriter, const tSharedString& sSheet
     }
 
     //=========================================================================
+    tUndoSheetTabColor::tUndoSheetTabColor() : tUndoSpreadSheet(tMode()), m_Name(""), m_OldColor(0), m_Color(0) {}
+
+    tUndoSheetTabColor::tUndoSheetTabColor(tString sName, tColor sOldColor, tColor sColor, tMode sMode)
+        : tUndoSpreadSheet(sMode), m_Name(sName), m_OldColor(sOldColor), m_Color(sColor) {
+        if (IsUndoActif()) {
+            tStringStream wStream;
+            wStream << "Tab color " << m_Name();
+            OperationName(wStream.str());
+        }
+    }
+
+    tUndoSheetTabColor::~tUndoSheetTabColor() {}
+
+    tString tUndoSheetTabColor::ClassName() const { return("tUndoSheetTabColor"); }
+
+    tSaveSelect* tUndoSheetTabColor::SaveSelect() { return(nullptr); }
+
+    tString tUndoSheetTabColor::RefRebase() { return(""); }
+
+    tBool tUndoSheetTabColor::Do() {
+        tWorkBook* wWorkBook = WorkBook();
+        if (!TestSheetExists(wWorkBook, m_Name())) return(false);
+        tSheet* wSheet = wWorkBook->Sheet(m_Name());
+        if (wSheet == nullptr) return(false);
+        wSheet->TabColor(m_Color);
+        return(true);
+    }
+
+    tBool tUndoSheetTabColor::Undo() {
+        tWorkBook* wWorkBook = WorkBook();
+        if (!TestSheetExists(wWorkBook, m_Name())) return(false);
+        tSheet* wSheet = wWorkBook->Sheet(m_Name());
+        if (wSheet == nullptr) return(false);
+        wSheet->TabColor(m_OldColor);
+        return(true);
+    }
+
+    tBool tUndoSheetTabColor::Rebase() {
+        return(true);
+    }
+
+    void tUndoSheetTabColor::Json(Writer<StringBuffer>* sWriter) {
+        tUndoSpreadSheet::Json(sWriter);
+        sWriter->Key(kJsonKeyName);
+        sWriter->String(m_Name().c_str());
+        sWriter->Key(kJsonKeyOldTabColor);
+        sWriter->Uint(m_OldColor);
+        sWriter->Key(kJsonKeyTabColorValue);
+        sWriter->Uint(m_Color);
+    }
+
+    void tUndoSheetTabColor::Json(const rapidjson::Value& sValue) {
+        tUndoSpreadSheet::Json(sValue);
+        if (sValue.HasMember(kJsonKeyName) && sValue[kJsonKeyName].IsString()) {
+            m_Name = sValue[kJsonKeyName].GetString();
+        }
+        if (sValue.HasMember(kJsonKeyOldTabColor) && sValue[kJsonKeyOldTabColor].IsUint()) {
+            m_OldColor = sValue[kJsonKeyOldTabColor].GetUint();
+        }
+        if (sValue.HasMember(kJsonKeyTabColorValue) && sValue[kJsonKeyTabColorValue].IsUint()) {
+            m_Color = sValue[kJsonKeyTabColorValue].GetUint();
+        }
+    }
+
+    void tUndoSheetTabColor::DeleteBeforeDo() {}
+
+    //=========================================================================
     tUndoSwapSheet::tUndoSwapSheet() : tUndoSpreadSheet(tMode()), m_Name1(""), m_Name2(""), m_InsertAfter(false), m_OldAfter("") {
     }
 

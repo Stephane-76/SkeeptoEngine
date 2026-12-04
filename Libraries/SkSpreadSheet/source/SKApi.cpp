@@ -855,6 +855,16 @@ namespace SkSpreadSheet {
         return(Do(wUndoRenameSheet));
     }
 
+    tBool tApi::UndoSheetTabColor(tString sName, tColor sColor) {
+        tWorkBook* wWorkBook = m_SpreadSheetContainer->ActiveWorkBook();
+        if (wWorkBook == nullptr) return(false);
+        tSheet* wSheet = wWorkBook->Sheet(sName);
+        if (wSheet == nullptr) return(false);
+        if (wSheet->TabColor() == sColor) return(true);
+        tUndoSheetTabColor* wUndo = new tUndoSheetTabColor(sName, wSheet->TabColor(), sColor, m_Mode);
+        return(Do(wUndo));
+    }
+
     tBool tApi::UndoSwapSheet(tString sName1,tString sName2,tBool sInsertAfter) {
         tUndoSwapSheet* wUndoSwapSheet=new tUndoSwapSheet(sName1,sName2,m_Mode,sInsertAfter);
         return(Do(wUndoSwapSheet));

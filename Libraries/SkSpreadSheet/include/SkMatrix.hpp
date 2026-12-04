@@ -93,6 +93,9 @@ namespace SkSpreadSheet {
         /// @brief      Divide matrix by scalar (or scalar by matrix if sScalarOnLeft).
         tVariant Divide(tVariant& sVariant, const tTempoRect& sResultRect, tBool sScalarOnLeft = false);
 
+        /// @brief      Raise matrix to a scalar power (or scalar to each cell if sScalarOnLeft).
+        tVariant Power(tVariant& sVariant, const tTempoRect& sResultRect, tBool sScalarOnLeft = false);
+
         // Binary operations: Matrix op Matrix
         /// @brief      Add two matrices and store result in result rect.
         tVariant Plus(tMatrix* sMatrix, const tTempoRect& sResultRect);
@@ -105,6 +108,9 @@ namespace SkSpreadSheet {
 
         /// @brief      Divide two matrices element-wise and store result in result rect.
         tVariant Divide(tMatrix* sMatrix, const tTempoRect& sResultRect);
+
+        /// @brief      Raise one matrix to the other element-wise and store result in result rect.
+        tVariant Power(tMatrix* sMatrix, const tTempoRect& sResultRect);
 
         // String concatenation
         /// @brief      Concatenate scalar and matrix.
@@ -131,7 +137,8 @@ namespace SkSpreadSheet {
             tOp_Add,
             tOp_Subtract,
             tOp_Multiply,
-            tOp_Divide
+            tOp_Divide,
+            tOp_Power
         };
 
         tVariant ApplyBinaryOperation(tVariant& sVariant, const tTempoRect& sResultRect, tBinaryOperation sOperation, tBool sScalarOnLeft = false);

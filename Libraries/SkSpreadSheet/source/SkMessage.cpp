@@ -590,6 +590,9 @@ namespace SkSpreadSheet {
         else if (sClassName == "tUndoRenameSheet") {
             return new tUndoRenameSheet();
         }
+        else if (sClassName == "tUndoSheetTabColor") {
+            return new tUndoSheetTabColor();
+        }
         else if (sClassName == "tUndoSwapSheet") {
             return new tUndoSwapSheet();
         }

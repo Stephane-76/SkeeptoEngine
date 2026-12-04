@@ -53,6 +53,20 @@ list(APPEND _sk_sync_cmds
 		-P ${_sk_copy}
 )
 
+# Excel import/export in Electron loads Node/Server/SkExcelLib.cjs, not the
+# browser spreadsheet module. wasm32 only (NODERAWFS + CommonJS).
+if(SK_BUILD_SKEXCEL_LIB AND NOT SK_WASM_MEMORY64)
+	list(APPEND _sk_sync_deps SkExcelLib)
+	list(APPEND _sk_sync_cmds
+		COMMAND ${CMAKE_COMMAND}
+			-Dsrc_js=${_sk_bin}/SkExcelLib.js
+			-Ddest_dir=${_sk_skeepto}/Node/Server
+			-Ddest_stem=SkExcelLib
+			-Ddest_ext=cjs
+			-P ${_sk_copy}
+	)
+endif()
+
 # Node glue is wasm32 only (same as compil2Wasm.sh: skip SK_NODE when Memory64).
 if(SK_BUILD_REACT_NODE AND NOT SK_WASM_MEMORY64)
 	list(APPEND _sk_sync_deps SkReactSpreadSheetNode)

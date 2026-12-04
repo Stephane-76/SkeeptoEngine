@@ -79,6 +79,8 @@ namespace SkSpreadSheet {
         IfEnd,          // short-circuit IF: end marker (the chosen branch's value stays on the stack)
         /// Excel spilled-range operator D14# / Sheet!D14#: same VectorRef as Cell, expands to SpillRange at eval.
         SpillRef,
+        // Excel exponentiation (^). Appended so persisted formula bytecode ("k") keeps its old values.
+        Power,
     };
      enum class tTypeData : tByte { t_ThisRow, t_Column, t_Headers, t_Totals, t_All };
      

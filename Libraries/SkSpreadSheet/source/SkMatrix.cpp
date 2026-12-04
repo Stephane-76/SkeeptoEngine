@@ -513,6 +513,7 @@ namespace SkSpreadSheet {
                     case tOp_Subtract: wResult = wLeft - wRight; break;
                     case tOp_Multiply: wResult = wLeft * wRight; break;
                     case tOp_Divide:  wResult = wLeft / wRight; break;
+                    case tOp_Power:   wResult = VariantPower(wLeft, wRight); break;
                     default:
                         m_Value.Clear();
                         return m_Value;
@@ -634,6 +635,7 @@ namespace SkSpreadSheet {
                     case tOp_Subtract: wResult = wVal1 - wVal2; break;
                     case tOp_Multiply: wResult = wVal1 * wVal2; break;
                     case tOp_Divide:  wResult = wVal1 / wVal2; break;
+                    case tOp_Power:   wResult = VariantPower(wVal1, wVal2); break;
                     default:
                         delete[] wSnap2;
                         delete[] wSnap1;
@@ -675,6 +677,10 @@ namespace SkSpreadSheet {
         return ApplyBinaryOperation(sVariant, sResultRect, tOp_Divide, sScalarOnLeft);
     }
 
+    tVariant tMatrix::Power(tVariant& sVariant, const tTempoRect& sResultRect, tBool sScalarOnLeft) {
+        return ApplyBinaryOperation(sVariant, sResultRect, tOp_Power, sScalarOnLeft);
+    }
+
     tVariant tMatrix::Plus(tMatrix* sMatrix, const tTempoRect& sResultRect) {
         return ApplyBinaryOperation(sMatrix, sResultRect, tOp_Add);
     }
@@ -689,6 +695,10 @@ namespace SkSpreadSheet {
 
     tVariant tMatrix::Divide(tMatrix* sMatrix, const tTempoRect& sResultRect) {
         return ApplyBinaryOperation(sMatrix, sResultRect, tOp_Divide);
+    }
+
+    tVariant tMatrix::Power(tMatrix* sMatrix, const tTempoRect& sResultRect) {
+        return ApplyBinaryOperation(sMatrix, sResultRect, tOp_Power);
     }
 
     tVariant tMatrix::Ampersand(tVariant& sVariant, const tTempoRect& sResultRect, tBool sScalarOnLeft) {

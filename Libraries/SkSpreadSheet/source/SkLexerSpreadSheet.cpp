@@ -455,6 +455,8 @@ namespace SkSpreadSheet {
             return atom(tKind::Times);
         case '/':
             return divide_or_comment();
+        case '^':
+            return atom(tKind::Power);
         case '!':
             return atom(tKind::Exclamation);
         case '&':
@@ -604,6 +606,8 @@ namespace SkSpreadSheet {
             return atom(tKind::Times);
         case '/':
             return divide_or_comment();
+        case '^':
+            return atom(tKind::Power);
         case '!': {
             // Is Cell address
             tLexerToken wToken = Is_cell_Key();
@@ -1254,7 +1258,7 @@ namespace SkSpreadSheet {
             "NewLine",        "End",            "Unexpected",   "NotCell",
             "LetBeginScope",  "LetBind",        "LetVarRef",    "LetEndScope",
             "LambdaRef",      "IfCond",         "IfElse",       "IfEnd",
-            "SpillRef"
+            "SpillRef",       "Power"
         };
         return os << names[static_cast<int>(kind)];
     }

@@ -70,8 +70,13 @@ using namespace SkRoot;
 %left  AMPERSAND.
 %left  PLUS MINUS.
 %left  TIMES DIVIDE MOD.
+// Excel ^ is tighter than * / and left-associative: 2^3^2 = (2^3)^2.
+// Postfix % is tighter than ^: 50%^2 = (50%)^2.
+%left  POWER.
 // Excel postfix percent: 50% == 0.5. Tighter than * / so AJ3<50% is AJ3<(50%).
 %left  PERCENT.
+// Excel negation binds tighter than ^: -2^2 = (-2)^2. Used only as %prec on unary minus.
+%right UMINUS.
 
 %left COMMA SEMICOLON.
 %left PIPE.
@@ -216,11 +221,12 @@ expr ::= funcBegin funcEnd COLON table. { wInterface->PushDynamicRangeBoth(); }
 expr ::= table COLON table. { wInterface->PushDynamicRangeBoth(); }
 
 
-expr ::= MINUS expr. {  wInterface->PushOp(tKind::UnaryMinus); }
+expr ::= MINUS expr. [UMINUS] {  wInterface->PushOp(tKind::UnaryMinus); }
 expr ::= PLUS expr. { /* Excel unary plus: identity, no bytecode */ }
 // Excel postfix percent (50% -> 0.5). Distinct from CF prefix `%>=10`.
 expr ::= expr PERCENT. { wInterface->PushPercentLiteral(); }
 
+expr ::= expr POWER expr. { wInterface->PushOp(tKind::Power); }
 expr ::= expr TIMES  expr. { wInterface->PushOp(tKind::Times); }  
 expr ::= expr DIVIDE expr. { wInterface->PushOp(tKind::Divide); }  
 
@@ -354,6 +360,7 @@ namespace SkSpreadSheet {
             case tKind::Minus: wCstLemon = MINUS; break;
             case tKind::Times: wCstLemon = TIMES; break;
             case tKind::Divide: wCstLemon = DIVIDE; break;
+            case tKind::Power: wCstLemon = POWER; break;
             case tKind::Equal: wCstLemon = EQUAL; break;
             case tKind::NotEqual: wCstLemon = NOTEQUAL; break;
             case tKind::GreaterThan: wCstLemon = GREATER; break;

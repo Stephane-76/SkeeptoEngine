@@ -2035,6 +2035,30 @@ namespace SkSpreadSheet {
     };
 
     //=========================================================================
+    //! Undo for sheet tab color (OOXML sheetPr/tabColor). 0 clears the color.
+    class tUndoSheetTabColor : public tUndoSpreadSheet {
+    protected:
+        tSharedString m_Name;
+        tColor m_OldColor = 0;
+        tColor m_Color = 0;
+
+        void Json(Writer<StringBuffer>* sWriter) override;
+        void Json(const rapidjson::Value& sValue) override;
+    public:
+        tUndoSheetTabColor();
+        tUndoSheetTabColor(tString sName, tColor sOldColor, tColor sColor, tMode sMode);
+        ~tUndoSheetTabColor() override;
+
+        tString ClassName() const override;
+        tSaveSelect* SaveSelect() override;
+        tString RefRebase() override;
+        tBool Do() override;
+        tBool Undo() override;
+        void DeleteBeforeDo() override;
+        tBool Rebase() override;
+    };
+
+    //=========================================================================
     //! Undo for Rename  Sheet
     class tUndoSwapSheet : public tUndoSpreadSheet {
     protected:

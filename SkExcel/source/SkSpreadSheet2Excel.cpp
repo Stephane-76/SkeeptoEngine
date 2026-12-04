@@ -48,6 +48,10 @@ tBool Parse_cell_address(const tString& sAddr, tInt& sOutRow, tInt& sOutCol, tSt
 tBool normalize_hex_to_argb(const tString& sInput, tString& sOutARGB);
 tString normalize_border_style(const tString& sStyle);
 CellType detect_cell_type(const tString& sValue);
+// 1 when sA1 is Excel quote-prefix text (value starts with '=' and is not a real formula).
+tInt ExcelQuotePrefixFlag(const std::map<tString, tString>& sValues,
+                          const std::map<tString, tString>& sFormulas,
+                          const tString& sA1);
 tBool is_date_value(const tString& sValue);
 tBool is_percentage_value(const tString& sValue);
 tBool is_currency_value(const tString& sValue);
@@ -383,6 +387,8 @@ struct BorderSpec { BorderSideSpec left,right,top,bottom; };
         tDouble m_SheetDefaultColWidthChars = 0.0;
         tBool m_ShowGridLines = true;
         tInt m_ZoomScaleNormal = 100;
+        // OOXML sheetPr/tabColor, AARRGGBB. 0 means no custom tab color.
+        tColor m_TabColor = 0;
         std::vector<tConditionalFormatRule> m_ConditionalFormats; // Conditional formatting rules
         std::set<tString> m_TableColumnFormulas; // cells whose <f> needs ca="1"
         struct tSparklineExport {
@@ -792,6 +798,14 @@ tBool SkExcel::WorkbookBuilder::SetSheetZoomScaleNormal(tInt sZoom) {
     if (it == m_Impl->m_MapSheets.end()) return false;
     if (sZoom <= 0) return false;
     it->second.m_ZoomScaleNormal = sZoom;
+    return true;
+}
+
+tBool SkExcel::WorkbookBuilder::SetSheetTabColor(tColor sColor) {
+    std::lock_guard<std::mutex> lock(m_Impl->mutex_);
+    auto it = m_Impl->m_MapSheets.find(m_Impl->m_CurrentSheet);
+    if (it == m_Impl->m_MapSheets.end()) return false;
+    it->second.m_TabColor = sColor;
     return true;
 }
 
@@ -1500,7 +1514,8 @@ tBool SkExcel::WorkbookBuilder::Impl::build_ooxml_minimal(const std::filesystem:
     std::map<tString,tInt> wFontIdByColor; // ARGB -> fontId (0=default black)
     std::map<Impl::FontSpec, tInt> wFontIdBySpec; // FontSpec -> fontId
     std::map<tString,tInt> wFillIdByColor; // ARGB -> fillId (0 none, 1 gray125, >=2 solids)
-    std::map<std::tuple<tInt,tInt,tInt,tInt,tString,tString,tInt,tInt>, tInt> wXfIndexByCombo; // (fontId,fillId,borderId,numFmtId,hAlign,vAlign,wrap,textRotation) -> xf index (0 default)
+    // (fontId,fillId,borderId,numFmtId,hAlign,vAlign,wrap,textRotation,quotePrefix) -> xf index
+    std::map<std::tuple<tInt,tInt,tInt,tInt,tString,tString,tInt,tInt,tInt>, tInt> wXfIndexByCombo;
     
     struct tBorderKey { tString ls,lc, rs,rc, ts,tc, bs,bc; };
     auto wKeyToString = [](const tBorderKey& k){
@@ -1825,7 +1840,7 @@ tBool SkExcel::WorkbookBuilder::Impl::build_ooxml_minimal(const std::filesystem:
         
         // cellXfs: create one entry per (font,fill,border,numFmt) combo used; default at index 0
         // Collect style combos per sheet — same A1 on different sheets can have different styles (e.g. G1).
-        std::set<std::tuple<tInt,tInt,tInt,tInt,tString,tString,tInt,tInt>> combos; // + textRotation
+        std::set<std::tuple<tInt,tInt,tInt,tInt,tString,tString,tInt,tInt,tInt>> combos; // + textRotation, quotePrefix
         for (auto& sheetPair : m_MapSheets) {
             const auto& wSheet = sheetPair.second;
             std::set<tString> wSheetA1;
@@ -1904,11 +1919,13 @@ tBool SkExcel::WorkbookBuilder::Impl::build_ooxml_minimal(const std::filesystem:
                     auto itK = wBorderIdByKey.find(wKeyToString(wBorderKey));
                     if (itK != wBorderIdByKey.end()) wBorderId = itK->second;
                 }
-                combos.insert({wFontId, wFillId, wBorderId, wNumFmtId, wHAlign, wVAlign, wWrap, wRotation});
+                const tInt wQuote = ExcelQuotePrefixFlag(
+                    wSheet.m_CellValues, wSheet.m_CellFormulas, wA1);
+                combos.insert({wFontId, wFillId, wBorderId, wNumFmtId, wHAlign, wVAlign, wWrap, wRotation, wQuote});
             }
         }
         // Ensure default present (0,0,0,0)
-        combos.insert({0,0,0,0,tString(),tString(),0,INT_MIN});
+        combos.insert({0,0,0,0,tString(),tString(),0,INT_MIN,0});
             auto xfs = wStyleSheet.append_child("cellXfs"); xfs.append_attribute("count").set_value(std::to_string((tInt)combos.size()).c_str());
             // Build stable order and map indices
             tInt xfIndex = 0;
@@ -1916,6 +1933,7 @@ tBool SkExcel::WorkbookBuilder::Impl::build_ooxml_minimal(const std::filesystem:
                 auto xf = xfs.append_child("xf");
             tInt fId = std::get<0>(combo); tInt fiId = std::get<1>(combo); tInt bId = std::get<2>(combo); tInt nId = std::get<3>(combo);
             tString hA = std::get<4>(combo); tString vA = std::get<5>(combo); tInt wrap = std::get<6>(combo); tInt rot = std::get<7>(combo);
+            tInt wQuotePrefix = std::get<8>(combo);
             xf.append_attribute("numFmtId").set_value(std::to_string(nId).c_str()); if (nId != 0) xf.append_attribute("applyNumberFormat").set_value("1");
                 xf.append_attribute("fontId").set_value(std::to_string(fId).c_str()); if (fId != 0) xf.append_attribute("applyFont").set_value("1");
                 xf.append_attribute("fillId").set_value(std::to_string(fiId).c_str()); if (fiId != 0) xf.append_attribute("applyFill").set_value("1");
@@ -1928,6 +1946,9 @@ tBool SkExcel::WorkbookBuilder::Impl::build_ooxml_minimal(const std::filesystem:
                     if (wrap != 0) aln.append_attribute("wrapText").set_value("1");
                     if (rot != INT_MIN) aln.append_attribute("textRotation").set_value(std::to_string(rot).c_str());
                     xf.append_attribute("applyAlignment").set_value("1");
+                }
+                if (wQuotePrefix != 0) {
+                    xf.append_attribute("quotePrefix").set_value("1");
                 }
                 // Note: alignment is per-cell, but stored in xf; we will emit alignment at cell time if needed
                 wXfIndexByCombo[combo] = xfIndex++;
@@ -2210,6 +2231,18 @@ tBool SkExcel::WorkbookBuilder::Impl::build_ooxml_minimal(const std::filesystem:
         for (auto& a : wSheetData.m_CellWrap) wEmitA1.insert(a);
         for (auto& kv : wSheetData.m_CellTextRotation) wEmitA1.insert(kv.first);
 
+        // sheetPr must precede dimension (OOXML CT_Worksheet).
+        // Excel stores tabColor rgb as 00RRGGBB. An FF alpha byte is ignored,
+        // so the tab looks uncolored. Skeepto keeps a normal AARRGGBB value.
+        if (wSheetData.m_TabColor != 0) {
+            auto wSheetPr = ws.append_child("sheetPr");
+            const unsigned int wRgbValue =
+                static_cast<unsigned int>(wSheetData.m_TabColor) & 0x00FFFFFFu;
+            char wRgb[9];
+            std::snprintf(wRgb, sizeof(wRgb), "00%06X", wRgbValue);
+            wSheetPr.append_child("tabColor").append_attribute("rgb").set_value(wRgb);
+        }
+
         // Add dimension (recommended)
         tInt wMinRow = INT_MAX, wMaxRow = 0, wMinCol = INT_MAX, wMaxCol = 0;
         for (const auto& a : wEmitA1) { tInt r=0,c=0; tString norm; if (Parse_cell_address(a, r, c, norm)) { wMinRow = std::min(wMinRow, r); wMaxRow = std::max(wMaxRow, r); wMinCol = std::min(wMinCol, c); wMaxCol = std::max(wMaxCol, c); } }
@@ -2356,7 +2389,9 @@ tBool SkExcel::WorkbookBuilder::Impl::build_ooxml_minimal(const std::filesystem:
                         if (wSheetData.m_CellWrap.count(wA1)) wWrap = 1;
                         auto itR = wSheetData.m_CellTextRotation.find(wA1); if (itR != wSheetData.m_CellTextRotation.end()) wRotation = itR->second;
                     }
-                    auto wIteratorXf = wXfIndexByCombo.find({wFontId, wFillId, wBorderId, wNumFmtId, wHAlign, wVAlign, wWrap, wRotation});
+                    const tInt wQuotePrefix = ExcelQuotePrefixFlag(
+                        wSheetData.m_CellValues, wSheetData.m_CellFormulas, wA1);
+                    auto wIteratorXf = wXfIndexByCombo.find({wFontId, wFillId, wBorderId, wNumFmtId, wHAlign, wVAlign, wWrap, wRotation, wQuotePrefix});
                     if (wIteratorXf != wXfIndexByCombo.end() && wIteratorXf->second != 0) wCnode.append_attribute("s").set_value(std::to_string(wIteratorXf->second).c_str());
                     // Emit formula and optional cached value
                     auto wItFormula = wSheetData.m_CellFormulas.find(wA1);
@@ -2388,7 +2423,10 @@ tBool SkExcel::WorkbookBuilder::Impl::build_ooxml_minimal(const std::filesystem:
                             } else if (wCellType == CellType::Number) {
                                 wCnode.append_child("v").text().set(wItVal->second.c_str());
                             } else if (wCellType == CellType::Formula) {
-                                wCnode.append_child("f").text().set(wItVal->second.substr(1).c_str()); // Remove '=' prefix
+                                // Not a real formula: keep the leading '=' as quote-prefix text.
+                                wCnode.append_attribute("t").set_value("inlineStr");
+                                auto wIs = wCnode.append_child("is");
+                                wIs.append_child("t").text().set(wItVal->second.c_str());
                             }
                     }
                 }
@@ -2832,12 +2870,26 @@ tString normalize_border_style(const tString& sStyle) {
 	return "thin";
 }
 
+tInt ExcelQuotePrefixFlag(const std::map<tString, tString>& sValues,
+                          const std::map<tString, tString>& sFormulas,
+                          const tString& sA1) {
+    if (sFormulas.find(sA1) != sFormulas.end()) {
+        return 0;
+    }
+    auto wIt = sValues.find(sA1);
+    if (wIt == sValues.end() || wIt->second.empty() || wIt->second.front() != '=') {
+        return 0;
+    }
+    return 1;
+}
+
 // Detect cell value type for proper Excel formatting
 CellType detect_cell_type(const tString& sValue) {
 	if (sValue.empty()) return CellType::String;
-	
-	// Check for formula (starts with =)
-	if (sValue[0] == '=') return CellType::Formula;
+
+	// Quote-prefix labels ("=TODAY()") are text. Real formulas are stored separately
+	// and written as <f>, not inferred from the cached value.
+	if (sValue[0] == '=') return CellType::String;
 	
 	// Check for number (basic detection)
 	tBool wHasDigit = false;
@@ -4528,13 +4580,6 @@ static void ExportCell(tApi& sApi, tWorkBook* sWorkBook, tSheet* sSheet, tIndex 
             wFormula = wFormulaStr;
         }
     }
-    if (wFormula.empty() && wCell != nullptr) {
-        const tVariant wRaw = wCell->Value();
-        if (wRaw.Type() == tVariantType::t_string && !wRaw.String().empty() && wRaw.String().front() == '=') {
-            wFormula = wRaw.String();
-        }
-    }
-
     tBool wHasContent = false;
     if (!wFormula.empty() && (wCell == nullptr || !wCell->IsMatExtend())) {
         tString wExcelFormula = wFormula;
@@ -5190,6 +5235,7 @@ tBool ExportApiToXlsx(tApi& sApi, const tString& sOutputPath) {
         sApi.ActiveSheet(wSheet->Name());
         ExportSheetDimensions(sApi, wSheet, *wWorkbook);
         wWorkbook->SetSheetShowGridLines(wSheet->ShowGridLines());
+        wWorkbook->SetSheetTabColor(wSheet->TabColor());
         if (wSheet->ViewZoomScaleNormal() > 0) {
             wWorkbook->SetSheetZoomScaleNormal(wSheet->ViewZoomScaleNormal());
         } else {

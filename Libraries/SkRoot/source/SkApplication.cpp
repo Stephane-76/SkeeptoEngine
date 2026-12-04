@@ -66,7 +66,7 @@ namespace SkRoot {
 		m_Global = new tTokens();
 		m_ClassFactory = new tClassFactory();
         m_Locale=new tLocale();
-        m_Locale->Lang("fr");
+        m_Locale->Lang("us");
 	}
 
 	tApplication::~tApplication() {

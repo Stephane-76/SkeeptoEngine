@@ -486,6 +486,42 @@ static tString ApplyLocaleSeparatorsToFormattedNumber(const tString& usFormatted
         
         for (tSize i = 0; i < m_ParseNormalized.length(); ++i) {
             tChar c = m_ParseNormalized[i];
+
+            // Excel quoted literal: 0" years" -> the text " years" (quotes are not separators).
+            if (c == '"') {
+                if (!currentElement.empty()) {
+                    ParseElement(currentElement, position);
+                    position += static_cast<SkRoot::tInt>(currentElement.length());
+                    currentElement.clear();
+                }
+                tString wLiteral;
+                ++i;
+                while (i < m_ParseNormalized.length()) {
+                    if (m_ParseNormalized[i] == '"') {
+                        if (i + 1 < m_ParseNormalized.length() && m_ParseNormalized[i + 1] == '"') {
+                            wLiteral.push_back('"');
+                            i += 2;
+                            continue;
+                        }
+                        break;
+                    }
+                    wLiteral.push_back(m_ParseNormalized[i]);
+                    ++i;
+                }
+                tExcelFormatElement wText;
+                wText.m_Element = wLiteral;
+                // Quoted text is a real suffix. Bare "(" ")" stay out of this bucket:
+                // the negative section adds those parentheses after formatting.
+                wText.m_Type = "literal";
+                wText.m_Position = position;
+                wText.m_Length = static_cast<SkRoot::tInt>(wLiteral.length());
+                wText.m_IsOptional = false;
+                wText.m_IsGrouping = false;
+                wText.m_IsDecimal = false;
+                m_Elements.push_back(wText);
+                position += wText.m_Length;
+                continue;
+            }
             
             // Check for separators that split elements
             if (c == '.' || c == ',' || c == ' ' || c == '%' || c == '$') {
@@ -599,11 +635,17 @@ static tString ApplyLocaleSeparatorsToFormattedNumber(const tString& usFormatted
         tString lastSeparator;
         tInt separatorCount = 0;
         
-        for (const auto& element : m_Elements) {
-            if (element.m_Type == "separator") {
-                separatorCount++;
-                lastSeparator = element.m_Element;
+        for (tSize wIdx = 0; wIdx < m_Elements.size(); ++wIdx) {
+            const auto& element = m_Elements[wIdx];
+            if (element.m_Type != "separator") continue;
+            // Space before a trailing word (0" years" stored as "0 years") is a literal, not grouping.
+            if (element.m_Element == " "
+                && wIdx + 1 < m_Elements.size()
+                && m_Elements[wIdx + 1].m_Type == "unknown") {
+                continue;
             }
+            separatorCount++;
+            lastSeparator = element.m_Element;
         }
         
         // Detect scientific notation (look for 'E' with optional sign and digits)
@@ -978,6 +1020,35 @@ static tString ApplyLocaleSeparatorsToFormattedNumber(const tString& usFormatted
             tLocale* wLoc = tApplication::Instance()->Locale();
             result = ApplyLocaleSeparatorsToFormattedNumber(result, wLoc->Decimal(), wLoc->Thousand(), m_IsScientific);
         }
+
+        // Trailing words (0" years", or the unquoted "0 years"). Parentheses and the
+        // space before a currency symbol are layout, already applied above.
+        tString wLiteral;
+        for (tSize wIdx = 0; wIdx < m_Elements.size(); ++wIdx) {
+            const tString& wType = m_Elements[wIdx].m_Type;
+            const tString& wText = m_Elements[wIdx].m_Element;
+            if (wType != "literal" && wType != "unknown") continue;
+            tBool wLayout = wText.empty();
+            if (!wLayout) {
+                wLayout = true;
+                for (tChar wCh : wText) {
+                    if (wCh != ' ' && wCh != '(' && wCh != ')') {
+                        wLayout = false;
+                        break;
+                    }
+                }
+            }
+            if (wType == "unknown" && wLayout) continue;
+            if (wIdx > 0 && (wText.empty() || wText[0] != ' ')) {
+                const tString& wPrev = m_Elements[wIdx - 1].m_Element;
+                const tString& wPrevType = m_Elements[wIdx - 1].m_Type;
+                if (wPrev == " " && (wPrevType == "separator" || wPrevType == "unknown")) {
+                    wLiteral += " ";
+                }
+            }
+            wLiteral += wText;
+        }
+        result += wLiteral;
 
         return result;
     }
