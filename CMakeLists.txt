@@ -210,6 +210,14 @@ function(sk_add_module target_name source_dir)
 
 	set(_cmake_args ${SK_COMMON_CMAKE_ARGS} ${SK_EXTRA_ARGS})
 
+	# Uncapped --parallel on every ExternalProject child nests one gcc per core
+	# per module and gets the GitHub runner killed (exit 143). SK_BUILD_PARALLEL
+	# caps that, for example SK_BUILD_PARALLEL=2.
+	set(_sk_parallel_arg --parallel)
+	if(DEFINED ENV{SK_BUILD_PARALLEL} AND NOT "$ENV{SK_BUILD_PARALLEL}" STREQUAL "")
+		set(_sk_parallel_arg --parallel "$ENV{SK_BUILD_PARALLEL}")
+	endif()
+
 	set(_gen_plat)
 	if(SK_CHILD_GENERATOR_PLATFORM)
 		set(_gen_plat CMAKE_GENERATOR_PLATFORM ${SK_CHILD_GENERATOR_PLATFORM})
@@ -220,14 +228,14 @@ function(sk_add_module target_name source_dir)
 		set(_first TRUE)
 		foreach(_cfg IN LISTS SK_CONFIGS)
 			if(_first)
-				set(_build_cmd ${CMAKE_COMMAND} --build <BINARY_DIR> --config ${_cfg} --parallel)
+				set(_build_cmd ${CMAKE_COMMAND} --build <BINARY_DIR> --config ${_cfg} ${_sk_parallel_arg})
 				set(_first FALSE)
 			else()
-				list(APPEND _build_cmd COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --config ${_cfg} --parallel)
+				list(APPEND _build_cmd COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --config ${_cfg} ${_sk_parallel_arg})
 			endif()
 		endforeach()
 	else()
-		set(_build_cmd ${CMAKE_COMMAND} --build <BINARY_DIR> --parallel)
+		set(_build_cmd ${CMAKE_COMMAND} --build <BINARY_DIR> ${_sk_parallel_arg})
 	endif()
 
 	ExternalProject_Add(${target_name}

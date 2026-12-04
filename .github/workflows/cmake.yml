@@ -8,6 +8,9 @@ on:
 jobs:
   unix:
     runs-on: ubuntu-latest
+    env:
+      # Nested ExternalProject --parallel otherwise OOM-kills the runner (exit 143).
+      SK_BUILD_PARALLEL: "2"
     steps:
       - uses: actions/checkout@v5
 
@@ -20,7 +23,14 @@ jobs:
         run: cmake -B build-unix -DSK_PLATFORM=unix
 
       - name: Build
-        run: cmake --build build-unix --parallel
+        run: cmake --build build-unix --parallel 2
+
+      - name: Show build errors
+        if: failure()
+        run: |
+          grep -R -n -E "error:|fatal error:|undefined reference|CMake Error" \
+            --include='*.log' --include='*.txt' build-unix Libraries third-party \
+            | head -80 || true
 
       - name: Test
         run: cmake --build build-unix --target run-tests
@@ -66,38 +76,62 @@ jobs:
   xcode:
     runs-on: macos-latest
     timeout-minutes: 120
+    env:
+      SK_BUILD_PARALLEL: "2"
     steps:
       - uses: actions/checkout@v5
 
-      - name: Install libzip
-        run: brew install libzip
-
+      # No Homebrew libzip: its minOS follows the runner and then fails to
+      # link against the engine's macOS 15.0 target. The superbuild compiles
+      # a static libzip at that same deployment target.
       - name: Configure
-        run: cmake -G Xcode -B build-xcode -DSK_PLATFORM=xcode
+        run: cmake -G Xcode -B build-xcode -DSK_PLATFORM=xcode -DSK_CONFIGS=Release
 
       - name: Build
-        run: cmake --build build-xcode --parallel
+        run: cmake --build build-xcode --config Release --parallel 2
+
+      - name: Show build errors
+        if: failure()
+        run: |
+          grep -R -n -E "error:|fatal error:|undefined reference|CMake Error|building for macOS" \
+            --include='*.log' --include='*.txt' build-xcode Libraries third-party \
+            | head -80 || true
 
       - name: Test
-        run: cmake --build build-xcode --target run-tests
+        run: cmake --build build-xcode --config Release --target run-tests
 
   wasm:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      SK_BUILD_PARALLEL: "2"
     steps:
       - uses: actions/checkout@v5
 
+      # Install emsdk ourselves and put emcc on PATH. setup-emsdk's cache
+      # folder left the toolchain invisible to CMake (configure exited in 2s).
       - name: Setup Emscripten
-        uses: emscripten-core/setup-emsdk@v16
-        with:
-          version: 4.0.9
-          actions-cache-folder: emsdk-cache
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch 4.0.9 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          cd "$RUNNER_TEMP/emsdk"
+          ./emsdk install 4.0.9
+          ./emsdk activate 4.0.9
+          # shellcheck disable=SC1091
+          source ./emsdk_env.sh
+          echo "EMSDK=$EMSDK" >> "$GITHUB_ENV"
+          echo "$EMSDK/upstream/emscripten" >> "$GITHUB_PATH"
+          dirname "$(command -v node)" >> "$GITHUB_PATH"
 
       - name: Configure
-        run: cmake -B build-wasm -DSK_PLATFORM=wasm -DSK_SKEEPTO_DIR=NONE
+        run: |
+          set -euo pipefail
+          test -x "$EMSDK/upstream/emscripten/emcc"
+          cmake -B build-wasm -DSK_PLATFORM=wasm -DSK_SKEEPTO_DIR=NONE \
+            -DSK_EMSCRIPTEN_TOOLCHAIN="$EMSDK/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake"
 
       - name: Build
-        run: cmake --build build-wasm --parallel
+        run: cmake --build build-wasm --parallel 2
 
       - name: Test
         run: cmake --build build-wasm --target run-tests
