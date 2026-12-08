@@ -121,6 +121,33 @@ namespace SkRoot {
 	}
 
 	/////////////////////////////////////////////////////////
+	// Utf8CharLength - Byte length of one UTF-8 character
+	// Parameters:
+	//   sText (in): UTF-8 encoded string
+	//   sPos (in):  Byte offset of the lead byte (must be < sText.size())
+	// Returns:      1..4, clamped so sPos + length never passes the string end
+	/////////////////////////////////////////////////////////
+	tSize Utf8CharLength(const tString& sText, tSize sPos) {
+		if (sPos >= sText.size()) {
+			return 0;
+		}
+		const tUByte wLead = static_cast<tUByte>(sText[sPos]);
+		tSize wLength = 1;
+		if ((wLead & 0xE0) == 0xC0) {
+			wLength = 2;
+		} else if ((wLead & 0xF0) == 0xE0) {
+			wLength = 3;
+		} else if ((wLead & 0xF8) == 0xF0) {
+			wLength = 4;
+		}
+		// Truncated sequence at the end of the string: never read past it.
+		if (sPos + wLength > sText.size()) {
+			wLength = sText.size() - sPos;
+		}
+		return wLength;
+	}
+
+	/////////////////////////////////////////////////////////
 	// CountUtf16Characters - Count UTF-16 characters in a string
 	//                        (not code units, but actual characters)
 	//                        Surrogate pairs count as 1 character

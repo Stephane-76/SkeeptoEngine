@@ -227,6 +227,118 @@ void TestSkFormatExcel::TestSkFormatExcelNumber() {
     CPPUNIT_ASSERT_MESSAGE(
         "[$€-1] bracket expands to bare € glyph in place (not stripped)",
         NormalizeExcelIntlCurrencyBracketsInMask("[$\xE2\x82\xAC-1]#,##0.00") == "\xE2\x82\xAC#,##0.00");
+
+    // ==============================================================
+    // Accounting masks: "_x" is a blank as wide as x, "*x" fills the
+    // cell, "\x" is a literal, "?" is a digit-wide blank. None of
+    // these codes may leak into the text ("375 360_-*").
+    // ==============================================================
+    m_Application->Locale("fr");
+    wFormatString = "_-* #,##0_-;\\-* #,##0_-;_-* \"-\"??_-;_-@_-";
+    CPPUNIT_ASSERT_MESSAGE("accounting mask should validate", IsValidExcelNumberFormat(wFormatString));
+    wFormattedNumber = wNumberFormatter->FormatNumber(375360.0, wFormatString);
+    CPPUNIT_ASSERT_MESSAGE("accounting positive should be ' 375 360 '", wFormattedNumber == " 375 360 ");
+    wFormattedNumber = wNumberFormatter->FormatNumber(-375360.0, wFormatString);
+    CPPUNIT_ASSERT_MESSAGE("accounting negative should be '-375 360 ' (one minus, no backslash)", wFormattedNumber == "-375 360 ");
+    wFormattedNumber = wNumberFormatter->FormatNumber(0.0, wFormatString);
+    CPPUNIT_ASSERT_MESSAGE("accounting zero should be a dash, not 0", wFormattedNumber == " -   ");
+
+    wFormatString = "_-* #,##0.0_-;\\-* #,##0.0_-;_-* \"-\"??_-;_-@_-";
+    wFormattedNumber = wNumberFormatter->FormatNumber(2.0, wFormatString);
+    CPPUNIT_ASSERT_MESSAGE("accounting one decimal should be ' 2,0 '", wFormattedNumber == " 2,0 ");
+    wFormattedNumber = wNumberFormatter->FormatNumber(-2.0, wFormatString);
+    CPPUNIT_ASSERT_MESSAGE("accounting one decimal negative should be '-2,0 '", wFormattedNumber == "-2,0 ");
+
+    // Same mask as the xlsx import stores it in CSS: quotes dropped, backslashes doubled.
+    wFormatString = "_-* #,##0_-;\\\\-* #,##0_-;_-* -??_-;_-@_-";
+    CPPUNIT_ASSERT_MESSAGE("imported accounting mask should validate", IsValidExcelNumberFormat(wFormatString));
+    wFormattedNumber = wNumberFormatter->FormatNumber(375360.0, wFormatString);
+    CPPUNIT_ASSERT_MESSAGE("imported accounting positive", wFormattedNumber == " 375 360 ");
+    wFormattedNumber = wNumberFormatter->FormatNumber(-375360.0, wFormatString);
+    CPPUNIT_ASSERT_MESSAGE("imported accounting negative", wFormattedNumber == "-375 360 ");
+    wFormattedNumber = wNumberFormatter->FormatNumber(0.0, wFormatString);
+    CPPUNIT_ASSERT_MESSAGE("imported accounting zero", wFormattedNumber == " -   ");
+
+    // Layout pieces for the grid: blank, fill, digits, blank.
+    wInfo = wNumberFormatter->FormatNumberWithInfo(375360.0, wFormatString);
+    CPPUNIT_ASSERT_MESSAGE("layout text matches FormatNumber", wInfo.text == " 375 360 ");
+    CPPUNIT_ASSERT_MESSAGE("layout positive has 4 pieces", wInfo.m_Layout.size() == 4);
+    if (wInfo.m_Layout.size() == 4) {
+        CPPUNIT_ASSERT_MESSAGE("layout positive [0] skip '-'",
+            wInfo.m_Layout[0].m_Kind == tNumberLayoutKind::t_skip && wInfo.m_Layout[0].m_Text == "-");
+        CPPUNIT_ASSERT_MESSAGE("layout positive [1] fill ' '",
+            wInfo.m_Layout[1].m_Kind == tNumberLayoutKind::t_fill && wInfo.m_Layout[1].m_Text == " ");
+        CPPUNIT_ASSERT_MESSAGE("layout positive [2] digits",
+            wInfo.m_Layout[2].m_Kind == tNumberLayoutKind::t_text && wInfo.m_Layout[2].m_Text == "375 360");
+        CPPUNIT_ASSERT_MESSAGE("layout positive [3] skip '-'",
+            wInfo.m_Layout[3].m_Kind == tNumberLayoutKind::t_skip && wInfo.m_Layout[3].m_Text == "-");
+    }
+    wInfo = wNumberFormatter->FormatNumberWithInfo(-375360.0, wFormatString);
+    CPPUNIT_ASSERT_MESSAGE("layout negative has 4 pieces", wInfo.m_Layout.size() == 4);
+    if (wInfo.m_Layout.size() == 4) {
+        CPPUNIT_ASSERT_MESSAGE("layout negative [0] minus sits before the fill",
+            wInfo.m_Layout[0].m_Kind == tNumberLayoutKind::t_text && wInfo.m_Layout[0].m_Text == "-");
+        CPPUNIT_ASSERT_MESSAGE("layout negative [1] fill ' '",
+            wInfo.m_Layout[1].m_Kind == tNumberLayoutKind::t_fill);
+        CPPUNIT_ASSERT_MESSAGE("layout negative [2] digits",
+            wInfo.m_Layout[2].m_Kind == tNumberLayoutKind::t_text && wInfo.m_Layout[2].m_Text == "375 360");
+    }
+    wInfo = wNumberFormatter->FormatNumberWithInfo(1234.0, "#,##0");
+    CPPUNIT_ASSERT_MESSAGE("plain mask has no layout", wInfo.m_Layout.empty() && wInfo.text == "1 234");
+
+    // US accounting: parentheses for negatives.
+    m_Application->Locale("us");
+    wFormatString = "_(* #,##0.00_);_(* (#,##0.00);_(* \"-\"??_);_(@_)";
+    wFormattedNumber = wNumberFormatter->FormatNumber(1234.5, wFormatString);
+    CPPUNIT_ASSERT_MESSAGE("US accounting positive should be ' 1,234.50 '", wFormattedNumber == " 1,234.50 ");
+    wFormattedNumber = wNumberFormatter->FormatNumber(-1234.5, wFormatString);
+    CPPUNIT_ASSERT_MESSAGE("US accounting negative should be ' (1,234.50)'", wFormattedNumber == " (1,234.50)");
+    wFormattedNumber = wNumberFormatter->FormatNumber(0.0, wFormatString);
+    CPPUNIT_ASSERT_MESSAGE("US accounting zero should be a dash", wFormattedNumber == " -   ");
+
+    // ==============================================================
+    // Zero padding and optional decimals
+    // ==============================================================
+    m_Application->Locale("us");
+    wFormattedNumber = wNumberFormatter->FormatNumber(5.0, "000");
+    CPPUNIT_ASSERT_MESSAGE("000 pads to 3 digits", wFormattedNumber == "005");
+    wFormattedNumber = wNumberFormatter->FormatNumber(-5.0, "000");
+    CPPUNIT_ASSERT_MESSAGE("000 keeps the sign before the padding", wFormattedNumber == "-005");
+    wFormattedNumber = wNumberFormatter->FormatNumber(1234.0, "000");
+    CPPUNIT_ASSERT_MESSAGE("000 does not cut a longer number", wFormattedNumber == "1234");
+    wFormattedNumber = wNumberFormatter->FormatNumber(1234.0, "00000");
+    CPPUNIT_ASSERT_MESSAGE("00000 (zip code) pads to 5 digits", wFormattedNumber == "01234");
+    wFormattedNumber = wNumberFormatter->FormatNumber(7.5, "00.00");
+    CPPUNIT_ASSERT_MESSAGE("00.00 pads the integer part only", wFormattedNumber == "07.50");
+    wFormattedNumber = wNumberFormatter->FormatNumber(5.0, "0,000.00");
+    CPPUNIT_ASSERT_MESSAGE("0,000.00 pads and keeps the grouping", wFormattedNumber == "0,005.00");
+
+    wFormattedNumber = wNumberFormatter->FormatNumber(1.5, "0.0#");
+    CPPUNIT_ASSERT_MESSAGE("0.0# drops the unused optional decimal", wFormattedNumber == "1.5");
+    wFormattedNumber = wNumberFormatter->FormatNumber(1.25, "0.0#");
+    CPPUNIT_ASSERT_MESSAGE("0.0# shows the optional decimal when needed", wFormattedNumber == "1.25");
+    wFormattedNumber = wNumberFormatter->FormatNumber(1.0, "0.0#");
+    CPPUNIT_ASSERT_MESSAGE("0.0# keeps the mandatory decimal", wFormattedNumber == "1.0");
+    wFormattedNumber = wNumberFormatter->FormatNumber(1.5, "0.##");
+    CPPUNIT_ASSERT_MESSAGE("0.## shows one decimal for 1.5", wFormattedNumber == "1.5");
+    wFormattedNumber = wNumberFormatter->FormatNumber(1234.5, "#,##0.##");
+    CPPUNIT_ASSERT_MESSAGE("#,##0.## groups and trims", wFormattedNumber == "1,234.5");
+    wFormattedNumber = wNumberFormatter->FormatNumber(1234.5, "#,##0.00");
+    CPPUNIT_ASSERT_MESSAGE("#,##0.00 is unchanged", wFormattedNumber == "1,234.50");
+
+    m_Application->Locale("fr");
+    wFormattedNumber = wNumberFormatter->FormatNumber(1234.5, "#,##0.0#");
+    CPPUNIT_ASSERT_MESSAGE("#,##0.0# under fr locale", wFormattedNumber == "1 234,5");
+    wFormattedNumber = wNumberFormatter->FormatNumber(42.0, "00000");
+    CPPUNIT_ASSERT_MESSAGE("00000 under fr locale", wFormattedNumber == "00042");
+    m_Application->Locale("us");
+
+    // Text section of an accounting mask: "_-@_-" pads the text, the codes are not printed.
+    {
+        const auto wAccounting = SplitExcelFormatSections("_-* #,##0_-;\\-* #,##0_-;_-* \"-\"??_-;_-@_-");
+        CPPUNIT_ASSERT_MESSAGE("accounting text section pads the text",
+            FormatExcelTextSection(wAccounting, "Hello") == " Hello ");
+    }
 }
 
 void TestSkFormatExcel::TestSkFormatExcelDate() {

@@ -248,6 +248,81 @@ static tBool BuiltinNumFmtIdToSkRootNumberKey(tInt sNumFmtId, const char** outKe
     }
 }
 
+// True when a predefined key says everything the mask says: "0", "0.00", "#,##0",
+// "#,##0.000" (grouping or not, plus a count of mandatory decimals), "0%" and "0.00%".
+static tBool IsPlainPredefinedNumberMask(const tString& sMask) {
+    if (sMask == "0%" || sMask == "0.00%") {
+        return true;
+    }
+    tSize wPos = 0;
+    if (sMask.compare(0, 4, "#,##") == 0) {
+        wPos = 4;
+    }
+    if (wPos >= sMask.size() || sMask[wPos] != '0') {
+        return false;
+    }
+    ++wPos;
+    if (wPos == sMask.size()) {
+        return true;
+    }
+    if (sMask[wPos] != '.' || wPos + 1 == sMask.size()) {
+        return false;
+    }
+    for (++wPos; wPos < sMask.size(); ++wPos) {
+        if (sMask[wPos] != '0') {
+            return false;
+        }
+    }
+    return true;
+}
+
+// A predefined key only carries "grouping or not" plus a decimal count. A mask that says
+// more (sections, zero padding, optional digits, layout codes, literals) must stay an
+// Excel mask, or the import silently drops that part. It is kept only when the number
+// formatter is known to render it at least as well as the closest key:
+//  - color and condition tags ([Red], [>100]) are not rendered yet, and "0.00;[Red]0.00"
+//    without its color would show a negative number as a positive one;
+//  - currency masks have their own rebuild below; scientific and date-like ones keep
+//    the closest key;
+//  - xlsx masks are always US style, so a mask that the formatter would re-read as a
+//    European one ("#.##", a scaling "#,##0,") is not safe to pass through.
+static tBool ExcelNumberMaskMustStayCustom(const tString& sMask) {
+    // Quoted literals never reach the closest-key mapping: nothing to protect them from.
+    if (sMask.find('"') != tString::npos) {
+        return false;
+    }
+    tString wWhole = SkRoot::NormalizeExcelIntlCurrencyBracketsInMask(sMask);
+    TrimAsciiWs(wWhole);
+    if (wWhole.empty() || IsPlainPredefinedNumberMask(wWhole)) {
+        return false;
+    }
+    if (wWhole.find('[') != tString::npos) {
+        return false;
+    }
+    if (wWhole.find('$') != tString::npos ||
+        wWhole.find("\xE2\x82\xAC") != tString::npos ||   // €
+        wWhole.find("\xC2\xA3") != tString::npos ||       // £
+        wWhole.find("\xC2\xA5") != tString::npos ||       // ¥
+        wWhole.find("\xEF\xBF\xA5") != tString::npos) {   // fullwidth ¥
+        return false;
+    }
+    // Without quotes, an unescaped letter is an exponent, a date/time code or "General".
+    for (tSize wPos = 0; wPos < wWhole.size(); ++wPos) {
+        const unsigned char wChar = static_cast<unsigned char>(wWhole[wPos]);
+        if (wChar == '\\') {
+            ++wPos;
+            continue;
+        }
+        if (wChar < 0x80 && std::isalpha(wChar)) {
+            return false;
+        }
+    }
+    if (SkRoot::NormalizeExcelNumberFormatToUs(wWhole) != wWhole) {
+        return false;
+    }
+    return SkRoot::IsValidExcelNumberFormat(wWhole);
+}
+
 // Best-effort mapping from an Excel number mask to a SkRoot predefined format-string KEY so that
 // numeric formatting uses tLocale thousand/decimal separators (excelnumber literals stay US-style).
 static tBool ClosestSkRootKeyFromExcelNumberMask(const tString& sMaskNorm, const char** outKey, tShort* outPrec) {
@@ -279,6 +354,8 @@ static tBool ClosestSkRootKeyFromExcelNumberMask(const tString& sMaskNorm, const
         if (wGen == "general") return false;
     }
     if (MaskLooksLikeFraction(work)) return false;
+    // The closest key would lose part of the mask: keep the mask itself.
+    if (ExcelNumberMaskMustStayCustom(sMaskNorm)) return false;
 
     if (work.find('%') != tString::npos) {
         int dz = MaxDigitSlotsAfterDot(work);
@@ -594,9 +671,14 @@ tString tExcelPugiXMLReader::BuildCssForStyle(tInt sStyleIdx) const {
                     return out;
                 };
 
+                // A mask kept for what it says beyond a predefined key goes through as is:
+                // moving "%" to the end of "0.0%_)" would turn it into a width code ("_%"),
+                // and the value would no longer be shown as a percentage.
+                const tBool wKeepRawMask = ExcelNumberMaskMustStayCustom(wUnescaped);
+
                 if (hasChar(wUnescaped, "€")) {
                     wCss << "format-string:\"" << rebuildMask(wUnescaped, "€") << "\";";
-                } else if (hasChar(wUnescaped, "%")) {
+                } else if (!wKeepRawMask && hasChar(wUnescaped, "%")) {
                     wCss << "format-string:\"" << rebuildMask(wUnescaped, "%") << "\";";
                 } else if (hasChar(wUnescaped, "$")) {
                     wCss << "format-string:\"" << rebuildMask(wUnescaped, "$") << "\";";

@@ -13,10 +13,28 @@
 #include "SkFormatString.hpp"
 
 namespace SkRoot {
+    // Number Layout ==========================================================
+    // Excel layout codes cannot be flattened into one string: "_x" leaves a blank as
+    // wide as x and "*x" repeats x until the cell is full. The renderer needs the pieces.
+    enum class tNumberLayoutKind : tByte {
+        t_text,   // literal text to draw
+        t_skip,   // blank as wide as m_Text (Excel "_x", or an unused "?" digit slot)
+        t_fill    // m_Text repeated to fill the remaining cell width (Excel "*x")
+    };
+
+    struct tNumberLayoutItem {
+        tNumberLayoutKind m_Kind;
+        tString           m_Text;
+    };
+
+    typedef std::vector<tNumberLayoutItem> tVectorNumberLayoutItem;
+
     struct tFormatResult {
         tString text;       // formatted output
         tString colorName;  // e.g. "Red", "Color 6", empty if none
         tBool   hasColor;   // true if a color tag was present in the applied section
+        // Ordered pieces of `text`, set only when the applied section holds a skip or a fill.
+        tVectorNumberLayoutItem m_Layout;
         tFormatResult() : hasColor(false) {}
     };
 
@@ -151,6 +169,16 @@ namespace SkRoot {
         
         // Get or create parser from pool
         std::shared_ptr<tExcelFormatParser> GetParser(const tString& sFormatString);
+
+        // Format one section that holds Excel layout codes ("_x", "*x", "\x", "?") or
+        // no digit placeholder at all (e.g. the "-" zero section).
+        // Returns false when the section must go through the element parser instead.
+        tBool FormatLayoutSection(const tString& sSection, tDouble sNumber, tBool sAutoSign,
+                                  tString& sText, tVectorNumberLayoutItem& sLayout);
+
+        // Shared body of FormatNumber / FormatNumberWithInfo. sLayout may be nullptr.
+        tString FormatNumberLayout(tDouble sNumber, const tString& sFormatString,
+                                   tVectorNumberLayoutItem* sLayout);
         
     public:
         /// @brief Constructor
@@ -169,7 +197,8 @@ namespace SkRoot {
         /// Recognizes [Red], [Blue], [Green], [Black], [White], [Magenta], [Yellow], [Cyan], and [Color n]
         /// @param[in] sNumber tDouble - Number to format
         /// @param[in] sFormatString tString - Excel format string (supports up to 4 sections)
-        /// @return tFormatResult - text plus optional color name
+        /// @return tFormatResult - text, optional color name, and the layout pieces
+        ///         when the applied section uses "_x" or "*x" (accounting formats)
         tFormatResult FormatNumberWithInfo(tDouble sNumber, const tString& sFormatString);
         
         /// @brief Format multiple numbers with same format (optimized)

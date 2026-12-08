@@ -26,6 +26,12 @@ namespace SkRoot {
     /// @param[in] sText tString UTF-8 encoded string
     /// @return tSize Number of UTF-8 characters
     tSize CountUtf8Characters(const tString& sText);
+
+    /// @brief Byte length of the UTF-8 character that starts at sPos
+    /// @param[in] sText tString UTF-8 encoded string
+    /// @param[in] sPos tSize Byte offset of the lead byte
+    /// @return tSize 1..4 clamped to the string end, 0 when sPos is out of range
+    tSize Utf8CharLength(const tString& sText, tSize sPos);
     
     /// @brief Count UTF-16 characters in a string (not code units)
     /// @param[in] sText t16String UTF-16 encoded string

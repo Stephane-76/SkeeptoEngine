@@ -3406,6 +3406,20 @@ static tBool ParseCssBorderSide(const tString& sCssSide, tString& oStyle, tStrin
     return true;
 }
 
+// The xlsx import stores a mask inside a CSS string with each '\' doubled. Excel reads
+// "\\-" as a literal backslash followed by a minus, so the pairs are collapsed on the way out.
+static tString CssExcelMaskToOoXml(const tString& sMask) {
+    tString wOut;
+    wOut.reserve(sMask.size());
+    for (tSize wPos = 0; wPos < sMask.size(); ++wPos) {
+        if (sMask[wPos] == '\\' && wPos + 1 < sMask.size() && sMask[wPos + 1] == '\\') {
+            ++wPos;
+        }
+        wOut.push_back(sMask[wPos]);
+    }
+    return wOut;
+}
+
 static tString SkRootFormatKeyToExcelFormat(const tString& sKey) {
     tString wKey = TrimCssToken(sKey);
     while (!wKey.empty() && wKey.front() == '"') {
@@ -3420,7 +3434,7 @@ static tString SkRootFormatKeyToExcelFormat(const tString& sKey) {
 
     tFormatString wFmt;
     if (wFmt.ExcelFormat(wKey)) {
-        return wFmt.FormatExcel();
+        return CssExcelMaskToOoXml(wFmt.FormatExcel());
     }
 
     wFmt.Clear();

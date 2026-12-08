@@ -4,6 +4,7 @@
 
 #include "../include/SkFormatDate.hpp"
 #include "../include/SkLocale.hpp"
+#include "../include/SkUtf.hpp"
 #include <sstream>
 #include <iomanip>
 #include <algorithm>
@@ -146,20 +147,55 @@ static tDouble ExcelSerialFromUnixSeconds(long long u) {
         if (sections.size() < 4) {
             return sText;
         }
-        const tString& sec = sections[3];
-        if (sec.empty()) {
+        const tString& wSection = sections[3];
+        if (wSection.empty()) {
             return sText;
         }
-        tString out;
-        out.reserve(sec.size() + sText.size() * 2);
-        for (tSize i = 0; i < sec.size(); ++i) {
-            if (sec[i] == '@') {
-                out += sText;
-            } else {
-                out.push_back(sec[i]);
+        // Flat text, like the numeric sections: "_x" is one space, "*x" has no width to
+        // fill, "\x" and quoted runs are literals (accounting masks end with "_-@_-").
+        tString wOut;
+        wOut.reserve(wSection.size() + sText.size() * 2);
+        const tSize wSize = wSection.size();
+        tSize wPos = 0;
+        while (wPos < wSize) {
+            const tChar wChar = wSection[wPos];
+            if (wChar == '@') {
+                wOut += sText;
+                ++wPos;
+                continue;
             }
+            if (wChar == '"') {
+                ++wPos;
+                while (wPos < wSize && wSection[wPos] != '"') {
+                    wOut.push_back(wSection[wPos]);
+                    ++wPos;
+                }
+                if (wPos < wSize) {
+                    ++wPos; // closing quote
+                }
+                continue;
+            }
+            if (wChar == '\\' || wChar == '_' || wChar == '*') {
+                ++wPos;
+                // CSS import stores each '\' as '\\' inside the quoted format-string.
+                if (wChar == '\\' && wPos + 1 < wSize && wSection[wPos] == '\\') {
+                    ++wPos;
+                }
+                if (wPos < wSize) {
+                    const tSize wLength = Utf8CharLength(wSection, wPos);
+                    if (wChar == '\\') {
+                        wOut.append(wSection, wPos, wLength);
+                    } else if (wChar == '_') {
+                        wOut.push_back(' ');
+                    }
+                    wPos += wLength;
+                }
+                continue;
+            }
+            wOut.push_back(wChar);
+            ++wPos;
         }
-        return out;
+        return wOut;
     }
 
     static tBool FormatCompactNumericExcelDate(tInt sYear, tInt sMonth, tInt sDay,

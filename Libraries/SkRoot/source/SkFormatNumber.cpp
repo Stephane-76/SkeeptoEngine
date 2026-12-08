@@ -5,6 +5,7 @@
 #include "../include/SkFormatNumber.hpp"
 #include "../include/SkFormatDate.hpp"
 #include "../include/SkApplication.hpp"
+#include "../include/SkUtf.hpp"
 #include <sstream>
 #include <iomanip>
 #include <algorithm>
@@ -343,6 +344,499 @@ static tString ApplyLocaleSeparatorsToFormattedNumber(const tString& usFormatted
         }
     }
     return ApplyLocaleSeparatorsToFixedNumber(usFormatted, localeDec, localeThous);
+}
+
+// ---------------------------------------------------------------------------
+// Layout-aware sections: Excel "_x", "*x", "\x" and "?" codes.
+// tExcelFormatParser splits a mask on separators and guesses the role of each
+// fragment, so it cannot place these codes (it used to glue them after the
+// number). Sections that hold them are tokenized in order here; only the digit
+// run goes back to tExcelFormatParser.
+// ---------------------------------------------------------------------------
+
+enum class tMaskTokenKind : tByte {
+    t_literal,  // text shown as is
+    t_skip,     // "_x": blank as wide as x
+    t_fill,     // "*x": x repeated to fill the cell
+    t_number    // digit run, m_Text is its mask ("#,##0.00")
+};
+
+struct tMaskToken {
+    tMaskTokenKind m_Kind;
+    tString        m_Text;
+};
+
+typedef std::vector<tMaskToken> tVectorMaskToken;
+
+struct tMaskSection {
+    tVectorMaskToken m_Tokens;
+    tBool m_HasLayoutCode;  // "_x", "*x", "\x" or "?" seen outside quotes
+    tBool m_HasNumber;      // a digit run was found
+    tBool m_HasBareLetter;  // unquoted ASCII letter outside the digit run
+    tInt  m_PercentCount;   // each "%" multiplies the value by 100
+    tMaskSection() : m_HasLayoutCode(false), m_HasNumber(false), m_HasBareLetter(false), m_PercentCount(0) {}
+};
+
+// Digit run split into the mask tExcelFormatParser can read plus what it cannot do.
+struct tDigitRun {
+    tString m_Mask;              // plain mask with the same grouping and decimal count
+    tString m_IntegerSlots;      // integer placeholders in order ('0', '#', '?')
+    tString m_OptionalDecimals;  // trailing decimal placeholders that are '#' or '?', in order
+    tInt    m_DecimalCount;      // digits printed after the decimal separator
+    tInt    m_MinIntegerDigits;  // slots from the leftmost '0' on: "000" always prints 3 digits
+    tInt    m_ScaleCommas;       // trailing commas: each divides the value by 1000
+    tBool   m_HasGrouping;       // thousands separator inside the integer part
+    tBool   m_IsScientific;
+    tDigitRun() : m_DecimalCount(0), m_MinIntegerDigits(0), m_ScaleCommas(0),
+                  m_HasGrouping(false), m_IsScientific(false) {}
+};
+
+static tBool IsDigitPlaceholder(tChar sChar) {
+    return sChar == '0' || sChar == '#' || sChar == '?';
+}
+
+static tBool IsAsciiLetter(tChar sChar) {
+    return (sChar >= 'a' && sChar <= 'z') || (sChar >= 'A' && sChar <= 'Z');
+}
+
+static tInt HexDigitValue(tChar sChar) {
+    if (sChar >= '0' && sChar <= '9') {
+        return sChar - '0';
+    }
+    if (sChar >= 'A' && sChar <= 'F') {
+        return sChar - 'A' + 10;
+    }
+    if (sChar >= 'a' && sChar <= 'f') {
+        return sChar - 'a' + 10;
+    }
+    return -1;
+}
+
+static void AppendUtf8CodePoint(tString& sOut, tUInt sCodePoint) {
+    if (sCodePoint < 0x80) {
+        sOut.push_back(static_cast<tChar>(sCodePoint));
+    } else if (sCodePoint < 0x800) {
+        sOut.push_back(static_cast<tChar>(0xC0 | (sCodePoint >> 6)));
+        sOut.push_back(static_cast<tChar>(0x80 | (sCodePoint & 0x3F)));
+    } else if (sCodePoint < 0x10000) {
+        sOut.push_back(static_cast<tChar>(0xE0 | (sCodePoint >> 12)));
+        sOut.push_back(static_cast<tChar>(0x80 | ((sCodePoint >> 6) & 0x3F)));
+        sOut.push_back(static_cast<tChar>(0x80 | (sCodePoint & 0x3F)));
+    } else {
+        sOut.push_back(static_cast<tChar>(0xF0 | ((sCodePoint >> 18) & 0x07)));
+        sOut.push_back(static_cast<tChar>(0x80 | ((sCodePoint >> 12) & 0x3F)));
+        sOut.push_back(static_cast<tChar>(0x80 | ((sCodePoint >> 6) & 0x3F)));
+        sOut.push_back(static_cast<tChar>(0x80 | (sCodePoint & 0x3F)));
+    }
+}
+
+static void AppendLiteralToken(tVectorMaskToken& sTokens, const tString& sText) {
+    if (sText.empty()) {
+        return;
+    }
+    if (!sTokens.empty() && sTokens.back().m_Kind == tMaskTokenKind::t_literal) {
+        sTokens.back().m_Text += sText;
+        return;
+    }
+    tMaskToken wToken;
+    wToken.m_Kind = tMaskTokenKind::t_literal;
+    wToken.m_Text = sText;
+    sTokens.push_back(wToken);
+}
+
+static void AppendLayoutItem(tVectorNumberLayoutItem& sItems, tNumberLayoutKind sKind, const tString& sText) {
+    if (sText.empty()) {
+        return;
+    }
+    if (sKind == tNumberLayoutKind::t_text && !sItems.empty() &&
+        sItems.back().m_Kind == tNumberLayoutKind::t_text) {
+        sItems.back().m_Text += sText;
+        return;
+    }
+    tNumberLayoutItem wItem;
+    wItem.m_Kind = sKind;
+    wItem.m_Text = sText;
+    sItems.push_back(wItem);
+}
+
+// Cheap gate so plain masks ("#,##0.00", "0%") never reach the tokenizer. A section goes
+// further when it may hold a layout code, has no digit placeholder at all, or may ask for
+// what tExcelFormatParser does not do: zero padding ("000") and optional decimals ("0.0#").
+// It may say yes too often (it does not skip quotes or brackets); the tokenizer decides.
+static tBool SectionMayNeedLayout(const tString& sSection) {
+    tBool wHasDigit = false;
+    tBool wSeenPoint = false;
+    tInt wIntegerZeros = 0;
+    for (tChar wChar : sSection) {
+        if (wChar == '_' || wChar == '*' || wChar == '\\' || wChar == '?') {
+            return true;
+        }
+        if (wChar == '.') {
+            wSeenPoint = true;
+        } else if (wChar == '0') {
+            wHasDigit = true;
+            if (!wSeenPoint && ++wIntegerZeros > 1) {
+                return true;
+            }
+        } else if (wChar == '#') {
+            wHasDigit = true;
+            if (wSeenPoint) {
+                return true;
+            }
+        }
+    }
+    return !wHasDigit && !sSection.empty();
+}
+
+// Split one section into ordered tokens. Returns false for shapes this path does
+// not handle: text placeholder, fraction, "General", several digit runs.
+static tBool TokenizeMaskSection(const tString& sSection, tMaskSection& sOut) {
+    const tSize wSize = sSection.size();
+    tBool wHasFill = false;
+    tSize wPos = 0;
+    while (wPos < wSize) {
+        const tChar wChar = sSection[wPos];
+
+        // Quoted literal; "" inside is an escaped quote.
+        if (wChar == '"') {
+            tString wLiteral;
+            ++wPos;
+            while (wPos < wSize) {
+                if (sSection[wPos] == '"') {
+                    if (wPos + 1 < wSize && sSection[wPos + 1] == '"') {
+                        wLiteral.push_back('"');
+                        wPos += 2;
+                        continue;
+                    }
+                    break;
+                }
+                wLiteral.push_back(sSection[wPos]);
+                ++wPos;
+            }
+            if (wPos < wSize) {
+                ++wPos; // closing quote
+            }
+            AppendLiteralToken(sOut.m_Tokens, wLiteral);
+            continue;
+        }
+
+        // "\x": the next character is a literal.
+        if (wChar == '\\') {
+            sOut.m_HasLayoutCode = true;
+            ++wPos;
+            if (wPos + 1 < wSize && sSection[wPos] == '\\') {
+                // CSS import stores each '\' as '\\' inside the quoted format-string.
+                ++wPos;
+            } else if (wPos + 6 <= wSize) {
+                // CSS import stores non-ASCII characters as '\' plus 6 hex digits.
+                tUInt wCodePoint = 0;
+                tBool wIsHex = true;
+                for (tSize wIdx = 0; wIdx < 6; ++wIdx) {
+                    const tInt wDigit = HexDigitValue(sSection[wPos + wIdx]);
+                    if (wDigit < 0) {
+                        wIsHex = false;
+                        break;
+                    }
+                    wCodePoint = (wCodePoint << 4) | static_cast<tUInt>(wDigit);
+                }
+                // Only a non-ASCII code point is read as an escape: "\000000" typed in a
+                // TEXT() mask is an escaped "0" followed by five digit placeholders.
+                if (wIsHex && wCodePoint >= 0x80 && wCodePoint <= 0x10FFFF) {
+                    tString wDecoded;
+                    AppendUtf8CodePoint(wDecoded, wCodePoint);
+                    AppendLiteralToken(sOut.m_Tokens, wDecoded);
+                    wPos += 6;
+                    continue;
+                }
+            }
+            if (wPos < wSize) {
+                const tSize wLength = Utf8CharLength(sSection, wPos);
+                AppendLiteralToken(sOut.m_Tokens, sSection.substr(wPos, wLength));
+                wPos += wLength;
+            }
+            continue;
+        }
+
+        // "_x" and "*x": the next character gives the width / the fill glyph.
+        if (wChar == '_' || wChar == '*') {
+            sOut.m_HasLayoutCode = true;
+            ++wPos;
+            if (wPos < wSize) {
+                const tSize wLength = Utf8CharLength(sSection, wPos);
+                // Excel allows one fill per section; extra ones are dropped.
+                if (wChar == '_' || !wHasFill) {
+                    tMaskToken wToken;
+                    wToken.m_Kind = (wChar == '_') ? tMaskTokenKind::t_skip : tMaskTokenKind::t_fill;
+                    wToken.m_Text = sSection.substr(wPos, wLength);
+                    sOut.m_Tokens.push_back(wToken);
+                    if (wChar == '*') {
+                        wHasFill = true;
+                    }
+                }
+                wPos += wLength;
+            }
+            continue;
+        }
+
+        // [Red], [>100], [$-409]: color, condition or locale tag, never displayed.
+        if (wChar == '[') {
+            const tSize wClose = sSection.find(']', wPos + 1);
+            if (wClose != tString::npos) {
+                wPos = wClose + 1;
+                continue;
+            }
+        }
+
+        // Text placeholder: this is a text section, not a numeric one.
+        if (wChar == '@') {
+            return false;
+        }
+
+        // Fraction ("# ?/?", "0/8"): not handled here.
+        if (wChar == '/') {
+            const tBool wAfterDigit = wPos > 0 && IsDigitPlaceholder(sSection[wPos - 1]);
+            const tBool wBeforeDigit = wPos + 1 < wSize &&
+                (IsDigitPlaceholder(sSection[wPos + 1]) ||
+                 (sSection[wPos + 1] >= '1' && sSection[wPos + 1] <= '9'));
+            if (wAfterDigit || wBeforeDigit) {
+                return false;
+            }
+        }
+
+        // Digit run: placeholders, separators and an optional exponent.
+        const tBool wStartsRun = IsDigitPlaceholder(wChar) ||
+            (wChar == '.' && wPos + 1 < wSize && IsDigitPlaceholder(sSection[wPos + 1]));
+        if (wStartsRun) {
+            if (sOut.m_HasNumber) {
+                return false; // phone-number style masks: several runs
+            }
+            tString wCore;
+            while (wPos < wSize) {
+                const tChar wRunChar = sSection[wPos];
+                if (IsDigitPlaceholder(wRunChar) || wRunChar == '.' || wRunChar == ',') {
+                    if (wRunChar == '?') {
+                        sOut.m_HasLayoutCode = true;
+                    }
+                    wCore.push_back(wRunChar);
+                    ++wPos;
+                    continue;
+                }
+                if ((wRunChar == 'E' || wRunChar == 'e') && wPos + 2 < wSize &&
+                    (sSection[wPos + 1] == '+' || sSection[wPos + 1] == '-') &&
+                    IsDigitPlaceholder(sSection[wPos + 2])) {
+                    wCore.push_back('E');
+                    wCore.push_back(sSection[wPos + 1]);
+                    wPos += 2;
+                    continue;
+                }
+                break;
+            }
+            // "0." keeps its point as plain text; the run itself must end on a placeholder or a scaling comma.
+            tBool wTrailingPoint = false;
+            if (!wCore.empty() && wCore.back() == '.') {
+                wCore.pop_back();
+                wTrailingPoint = true;
+            }
+            tMaskToken wToken;
+            wToken.m_Kind = tMaskTokenKind::t_number;
+            wToken.m_Text = wCore;
+            sOut.m_Tokens.push_back(wToken);
+            sOut.m_HasNumber = true;
+            if (wTrailingPoint) {
+                AppendLiteralToken(sOut.m_Tokens, ".");
+            }
+            continue;
+        }
+
+        if (wChar == '%') {
+            ++sOut.m_PercentCount;
+        }
+        if (IsAsciiLetter(wChar)) {
+            // "General" is a format of its own, never a literal.
+            if ((wChar == 'G' || wChar == 'g') && wPos + 7 <= wSize) {
+                static const tChar kGeneral[] = "general";
+                tBool wIsGeneral = true;
+                for (tSize wIdx = 0; wIdx < 7; ++wIdx) {
+                    const tChar wLower = static_cast<tChar>(
+                        std::tolower(static_cast<tUByte>(sSection[wPos + wIdx])));
+                    if (wLower != kGeneral[wIdx]) {
+                        wIsGeneral = false;
+                        break;
+                    }
+                }
+                if (wIsGeneral) {
+                    return false;
+                }
+            }
+            sOut.m_HasBareLetter = true;
+        }
+
+        const tSize wLength = Utf8CharLength(sSection, wPos);
+        AppendLiteralToken(sOut.m_Tokens, sSection.substr(wPos, wLength));
+        wPos += wLength;
+    }
+    return true;
+}
+
+// Turn a digit run into a mask tExcelFormatParser reads, and note what is left to do.
+static tDigitRun PrepareDigitRun(const tString& sCore) {
+    tDigitRun wRun;
+    tString wCore = sCore;
+    wRun.m_IsScientific = wCore.find('E') != tString::npos;
+    if (wRun.m_IsScientific) {
+        // Exponent masks have no optional slots worth tracking: every "?" is a plain digit.
+        for (tChar wChar : wCore) {
+            wRun.m_Mask.push_back(wChar == '?' ? '0' : wChar);
+        }
+        return wRun;
+    }
+
+    // Scaling commas sit at the end of the run or right before the decimal point.
+    while (!wCore.empty() && wCore.back() == ',') {
+        wCore.pop_back();
+        ++wRun.m_ScaleCommas;
+    }
+    tSize wPoint = wCore.find('.');
+    while (wPoint != tString::npos && wPoint > 0 && wCore[wPoint - 1] == ',') {
+        wCore.erase(wPoint - 1, 1);
+        --wPoint;
+        ++wRun.m_ScaleCommas;
+    }
+
+    const tSize wIntegerEnd = (wPoint == tString::npos) ? wCore.size() : wPoint;
+    tString wDecimalSlots;
+    for (tSize wIdx = 0; wIdx < wCore.size(); ++wIdx) {
+        const tChar wChar = wCore[wIdx];
+        if (IsDigitPlaceholder(wChar)) {
+            if (wIdx < wIntegerEnd) {
+                wRun.m_IntegerSlots.push_back(wChar);
+            } else {
+                wDecimalSlots.push_back(wChar);
+            }
+        } else if (wChar == ',' && wIdx < wIntegerEnd) {
+            wRun.m_HasGrouping = true;
+        }
+    }
+    wRun.m_DecimalCount = static_cast<tInt>(wDecimalSlots.size());
+
+    // tExcelFormatParser only gets a shape it reads without guessing: grouping or not, and
+    // every decimal as '0'. Padding, blanks and optional decimals are applied afterwards.
+    wRun.m_Mask = wRun.m_HasGrouping ? "#,##0" : "0";
+    if (wRun.m_DecimalCount > 0) {
+        wRun.m_Mask.push_back('.');
+        wRun.m_Mask.append(wDecimalSlots.size(), '0');
+    }
+
+    const tSize wFirstZero = wRun.m_IntegerSlots.find('0');
+    if (wFirstZero != tString::npos) {
+        wRun.m_MinIntegerDigits = static_cast<tInt>(wRun.m_IntegerSlots.size() - wFirstZero);
+    }
+
+    tSize wOptionalStart = wDecimalSlots.size();
+    while (wOptionalStart > 0 && wDecimalSlots[wOptionalStart - 1] != '0') {
+        --wOptionalStart;
+    }
+    wRun.m_OptionalDecimals = wDecimalSlots.substr(wOptionalStart);
+    return wRun;
+}
+
+// True when the digits need more than tExcelFormatParser prints: zero padding or
+// optional decimals. Such a section is formatted here even without any layout code.
+static tBool DigitRunNeedsFinish(const tDigitRun& sRun) {
+    if (sRun.m_IsScientific) {
+        return false;
+    }
+    return sRun.m_MinIntegerDigits > 1 || !sRun.m_OptionalDecimals.empty();
+}
+
+// Apply to the printed digits what tExcelFormatParser does not: optional decimals, zero
+// padding, "?" blanks and the lone "0" that a mask without a '0' slot must not show.
+// sLeadPad / sTrailPad are the numbers of digit-wide blanks before / after the digits.
+static void FinishDigitRun(const tDigitRun& sRun, tString& sDigits, tInt& sLeadPad, tInt& sTrailPad) {
+    sLeadPad = 0;
+    sTrailPad = 0;
+    if (sRun.m_IsScientific) {
+        return;
+    }
+
+    // The output ends with exactly m_DecimalCount digits, preceded by a one-byte separator.
+    tString wInteger = sDigits;
+    tString wSeparator;
+    tString wDecimals;
+    const tSize wDecimalCount = static_cast<tSize>(sRun.m_DecimalCount);
+    if (wDecimalCount > 0) {
+        if (sDigits.size() <= wDecimalCount) {
+            return; // unexpected shape: leave the text as printed
+        }
+        wDecimals = sDigits.substr(sDigits.size() - wDecimalCount);
+        wSeparator = sDigits.substr(sDigits.size() - wDecimalCount - 1, 1);
+        wInteger = sDigits.substr(0, sDigits.size() - wDecimalCount - 1);
+    }
+
+    // "0.0#" drops an unused trailing zero; "0.0?" replaces it with a blank.
+    for (tSize wIdx = sRun.m_OptionalDecimals.size(); wIdx > 0; --wIdx) {
+        if (wDecimals.empty() || wDecimals.back() != '0') {
+            break;
+        }
+        wDecimals.pop_back();
+        if (sRun.m_OptionalDecimals[wIdx - 1] == '?') {
+            ++sTrailPad;
+        }
+    }
+
+    // "#" and "?" show nothing for a zero integer part (".50", or blanks for "??").
+    if (sRun.m_IntegerSlots.find('0') == tString::npos && wInteger == "0") {
+        wInteger.clear();
+    }
+
+    tString wPlainDigits;
+    for (tChar wChar : wInteger) {
+        if (wChar >= '0' && wChar <= '9') {
+            wPlainDigits.push_back(wChar);
+        }
+    }
+    tSize wDigitCount = wPlainDigits.size();
+
+    // "000" pads the integer part with zeros up to its leftmost '0' slot.
+    const tSize wMinDigits = static_cast<tSize>(sRun.m_MinIntegerDigits);
+    if (wDigitCount < wMinDigits) {
+        wPlainDigits.insert(0, wMinDigits - wDigitCount, '0');
+        wDigitCount = wMinDigits;
+        if (sRun.m_HasGrouping) {
+            // The padded digits need their thousands separators again.
+            tChar wThousand = ',';
+            if (tApplication::Instance() != nullptr && tApplication::Instance()->Locale() != nullptr) {
+                wThousand = tApplication::Instance()->Locale()->Thousand();
+            }
+            wInteger.clear();
+            for (tSize wIdx = 0; wIdx < wPlainDigits.size(); ++wIdx) {
+                if (wIdx > 0 && (wPlainDigits.size() - wIdx) % 3 == 0) {
+                    wInteger.push_back(wThousand);
+                }
+                wInteger.push_back(wPlainDigits[wIdx]);
+            }
+        } else {
+            wInteger = wPlainDigits;
+        }
+    }
+
+    // Unused leading "?" slots become blanks.
+    const tSize wSlotCount = sRun.m_IntegerSlots.size();
+    if (wDigitCount < wSlotCount) {
+        const tSize wMissing = wSlotCount - wDigitCount;
+        for (tSize wIdx = 0; wIdx < wMissing; ++wIdx) {
+            if (sRun.m_IntegerSlots[wIdx] == '?') {
+                ++sLeadPad;
+            }
+        }
+    }
+
+    sDigits = wInteger;
+    if (wDecimalCount > 0) {
+        // Excel keeps the separator even when every optional decimal is gone ("1.").
+        sDigits += wSeparator;
+        sDigits += wDecimals;
+    }
 }
 
 } // namespace
@@ -1215,17 +1709,146 @@ static tString ApplyLocaleSeparatorsToFormattedNumber(const tString& usFormatted
         return parser;
     }
 
+    // Format Layout Section ===================================================
+    tBool tNumberFormatter::FormatLayoutSection(const tString& sSection, tDouble sNumber, tBool sAutoSign,
+                                                tString& sText, tVectorNumberLayoutItem& sLayout) {
+        sText.clear();
+        sLayout.clear();
+        if (!SectionMayNeedLayout(sSection)) {
+            return false;
+        }
+        tMaskSection wSection;
+        if (!TokenizeMaskSection(sSection, wSection)) {
+            return false;
+        }
+        tDigitRun wRun;
+        if (wSection.m_HasNumber) {
+            for (const tMaskToken& wToken : wSection.m_Tokens) {
+                if (wToken.m_Kind == tMaskTokenKind::t_number) {
+                    wRun = PrepareDigitRun(wToken.m_Text);
+                    break;
+                }
+            }
+            // A plain mask stays on tExcelFormatParser.
+            if (!wSection.m_HasLayoutCode && !DigitRunNeedsFinish(wRun)) {
+                return false;
+            }
+        } else if (wSection.m_Tokens.empty() || wSection.m_HasBareLetter) {
+            // A literal-only section ("-" for zero) is fine; bare letters would be
+            // a date code or a keyword, which this path must not print as text.
+            return false;
+        }
+
+        // Sign and scaling are applied here, the digit run only sees a magnitude.
+        tDouble wValue = std::fabs(sNumber);
+        for (tInt wIdx = 0; wIdx < wSection.m_PercentCount; ++wIdx) {
+            wValue *= 100.0;
+        }
+
+        tVectorNumberLayoutItem wItems;
+        if (sAutoSign && sNumber < 0) {
+            AppendLayoutItem(wItems, tNumberLayoutKind::t_text, "-");
+        }
+        for (const tMaskToken& wToken : wSection.m_Tokens) {
+            switch (wToken.m_Kind) {
+                case tMaskTokenKind::t_literal:
+                    AppendLayoutItem(wItems, tNumberLayoutKind::t_text, wToken.m_Text);
+                    break;
+                case tMaskTokenKind::t_skip:
+                    AppendLayoutItem(wItems, tNumberLayoutKind::t_skip, wToken.m_Text);
+                    break;
+                case tMaskTokenKind::t_fill:
+                    AppendLayoutItem(wItems, tNumberLayoutKind::t_fill, wToken.m_Text);
+                    break;
+                case tMaskTokenKind::t_number: {
+                    tDouble wScaled = wValue;
+                    for (tInt wIdx = 0; wIdx < wRun.m_ScaleCommas; ++wIdx) {
+                        wScaled /= 1000.0;
+                    }
+                    std::shared_ptr<tExcelFormatParser> wParser = GetParser(wRun.m_Mask);
+                    if (!wParser || !wParser->IsValid()) {
+                        return false;
+                    }
+                    tString wDigits = wParser->FormatNumber(wScaled);
+                    tInt wLeadPad = 0;
+                    tInt wTrailPad = 0;
+                    FinishDigitRun(wRun, wDigits, wLeadPad, wTrailPad);
+                    // An unused "?" slot is a blank as wide as a digit.
+                    for (tInt wIdx = 0; wIdx < wLeadPad; ++wIdx) {
+                        AppendLayoutItem(wItems, tNumberLayoutKind::t_skip, "0");
+                    }
+                    AppendLayoutItem(wItems, tNumberLayoutKind::t_text, wDigits);
+                    for (tInt wIdx = 0; wIdx < wTrailPad; ++wIdx) {
+                        AppendLayoutItem(wItems, tNumberLayoutKind::t_skip, "0");
+                    }
+                    break;
+                }
+            }
+        }
+
+        // Flat text, as Excel TEXT() returns it: a skip is one space, a fill is nothing.
+        tBool wHasLayout = false;
+        for (const tNumberLayoutItem& wItem : wItems) {
+            switch (wItem.m_Kind) {
+                case tNumberLayoutKind::t_text:
+                    sText += wItem.m_Text;
+                    break;
+                case tNumberLayoutKind::t_skip:
+                    sText += " ";
+                    wHasLayout = true;
+                    break;
+                case tNumberLayoutKind::t_fill:
+                    wHasLayout = true;
+                    break;
+            }
+        }
+        if (sText.empty()) {
+            // An empty result means "not formatted" to callers: let the element parser answer.
+            return false;
+        }
+        if (wHasLayout) {
+            sLayout.swap(wItems);
+        }
+        return true;
+    }
+
     // Format Number ===========================================================
     tString tNumberFormatter::FormatNumber(SkRoot::tDouble sNumber, const SkRoot::tString& sFormatString) {
+        return FormatNumberLayout(sNumber, sFormatString, nullptr);
+    }
+
+    // Format Number Layout ====================================================
+    tString tNumberFormatter::FormatNumberLayout(tDouble sNumber, const tString& sFormatString,
+                                                 tVectorNumberLayoutItem* sLayout) {
+        if (sLayout != nullptr) {
+            sLayout->clear();
+        }
         const tString normalizedFull = NormalizeExcelNumberFormatToUs(sFormatString);
         const std::vector<tString> sections = SplitExcelFormatSections(normalizedFull);
         const tBool hasSections = sections.size() > 1;
         tString selectedFormat = normalizedFull;
         tBool useParensForNegative = false;
+        // A filled negative section carries its own sign; any other case gets one from us.
+        tBool wExplicitNegative = false;
         if (hasSections) {
             selectedFormat = SelectExcelFormatNumericSection(sections, sNumber);
             if (selectedFormat.find('(') != tString::npos && selectedFormat.find(')') != tString::npos) {
                 useParensForNegative = true;
+            }
+            wExplicitNegative = sNumber < 0 &&
+                SelectExcelFormatNumericSectionIndex(sections, sNumber) == 1 &&
+                !sections[1].empty();
+        }
+
+        // Sections with layout codes ("_x", "*x", "\x", "?") or without any digit placeholder.
+        {
+            tString wText;
+            tVectorNumberLayoutItem wLayout;
+            if (FormatLayoutSection(selectedFormat, sNumber, !wExplicitNegative, wText, wLayout)) {
+                if (sLayout != nullptr) {
+                    sLayout->swap(wLayout);
+                }
+                return wText;
             }
         }
 
@@ -1296,7 +1919,7 @@ static tString ApplyLocaleSeparatorsToFormattedNumber(const tString& usFormatted
             }
         }
 
-        out.text = FormatNumber(sNumber, sFormatString);
+        out.text = FormatNumberLayout(sNumber, sFormatString, &out.m_Layout);
         return out;
     }
 

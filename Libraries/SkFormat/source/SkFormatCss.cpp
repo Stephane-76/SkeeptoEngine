@@ -5,6 +5,7 @@
 #include "../include/SkFormatCss.hpp"
 #include "../include/SkFormatRoot.hpp"
 #include <SkVariant.hpp>
+#include <SkApplication.hpp>
 
 namespace SkFormat {
 
@@ -639,9 +640,54 @@ namespace SkFormat {
         }
         tFormatString wFormatString=*m_Text.FormatString();
         wFormatString.SetDefaultFormat(sVariant);
-        tString wF = sVariant->FormatString(&wFormatString);
+        tString wF;
+        // Excel masks with "_x" / "*x" (accounting formats) cannot be drawn from one flat
+        // string: the grid also needs the ordered pieces to size the blanks and the fill.
+        tVectorNumberLayoutItem wLayout;
+        const tBool wIsNumber =
+            (sVariant->Type()==tVariantType::t_int) || (sVariant->Type()==tVariantType::t_double);
+        tNumberFormatter* wNumberFormatter=nullptr;
+        if (wIsNumber && (wFormatString.FormatType()==tFormatStringType::excelnumber) &&
+            (tApplication::Instance()!=nullptr)) {
+            wNumberFormatter=tApplication::Instance()->NumberFormatter();
+        }
+        if (wNumberFormatter!=nullptr) {
+            // Same text as tVariant::FormatString for this case, plus the layout.
+            const tDouble wNumber =
+                (sVariant->Type()==tVariantType::t_int) ? tDouble(sVariant->Int()) : sVariant->Double();
+            tFormatResult wInfo=wNumberFormatter->FormatNumberWithInfo(wNumber, wFormatString.FormatExcel());
+            wF=wInfo.text;
+            wLayout.swap(wInfo.m_Layout);
+        } else {
+            wF = sVariant->FormatString(&wFormatString);
+        }
         sWriter->Key("f_value");
         sWriter->String(wF.c_str());
+        if (!wLayout.empty()) {
+            // f_vl: plain strings are text, {"s":x} is a blank as wide as x, {"f":x} repeats x.
+            sWriter->Key("f_vl");
+            sWriter->StartArray();
+            for (const tNumberLayoutItem& wItem : wLayout) {
+                switch (wItem.m_Kind) {
+                    case tNumberLayoutKind::t_text:
+                        sWriter->String(wItem.m_Text.c_str());
+                        break;
+                    case tNumberLayoutKind::t_skip:
+                        sWriter->StartObject();
+                        sWriter->Key("s");
+                        sWriter->String(wItem.m_Text.c_str());
+                        sWriter->EndObject();
+                        break;
+                    case tNumberLayoutKind::t_fill:
+                        sWriter->StartObject();
+                        sWriter->Key("f");
+                        sWriter->String(wItem.m_Text.c_str());
+                        sWriter->EndObject();
+                        break;
+                }
+            }
+            sWriter->EndArray();
+        }
         if (wFormatString.Money()!=t_UnitMoney::None) {
             sWriter->Key("f_mo");
             sWriter->String(UnitMoneySymbol(wFormatString.Money()).c_str());
