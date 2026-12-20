@@ -118,8 +118,8 @@ namespace SkSpreadSheet {
 		std::unordered_set<tCell*> m_SpillSlaveFormulasEnqueued;
 
 		//! Scratch buffer for the FindRanges() call in Resolve(). Kept across cells so the
-		//! reserve() inside GetIntersection stops allocating once the capacity is reached
-		//! (one malloc/free per resolved cell otherwise). Only live inside Resolve().
+		//! vector capacity stays (one malloc/free per resolved cell otherwise).
+		//! Only live inside Resolve().
 		tColRow::tContainerRange::tResult m_ResolveRangesCovered;
 
 		/// Cooperative blocked-subgraph pass (Kahn queue empty, remaining SUMIF/range cycles).

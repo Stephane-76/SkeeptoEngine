@@ -696,6 +696,35 @@ namespace SkSpreadSheet {
         /// @param[in]  SkCallBackRange SkSparseArrayCallBack<tAllocatorRef>* 
         void VisitorRange(tRange* sRange, tSparseArrayCallBack<tAllocatorRef>* SkCallBackRange);
 
+        /// @brief      Visit each occupied cell in sRange. sFn(cell) returns false to stop.
+        ///             Inlined so SUM can add numbers without a virtual callback per cell.
+        template<typename tFn>
+        void ForEachCellInRange(tRange* sRange, tFn sFn) {
+            if (sRange == nullptr) {
+                return;
+            }
+            const tIndex wTop = sRange->TopIndex();
+            const tIndex wBottom = sRange->IterateBottom();
+            const tIndex wLeft = sRange->LeftIndex();
+            const tIndex wRight = sRange->IterateRight();
+            if (wTop < 0 || wBottom < wTop || wLeft < 0 || wRight < wLeft) {
+                return;
+            }
+            tBool wContinue = true;
+            m_Cell2D.ForEachOccupied(static_cast<tSize>(wTop), static_cast<tSize>(wBottom),
+                [&](tSize /*wRow*/, tSparseArrayCell* wRowCells) {
+                    wRowCells->ForEachOccupied(static_cast<tSize>(wLeft), static_cast<tSize>(wRight),
+                        [&](tSize /*wCol*/, tAllocatorRef wRef) {
+                            tCell* wCell = m_AllocatorCell(wRef);
+                            if (wCell != nullptr) {
+                                wContinue = sFn(wCell);
+                            }
+                            return wContinue;
+                        });
+                    return wContinue;
+                });
+        }
+
         /// @brief      Call back all cell.
         /// @param[in]  sCallBackRange SkSparseArrayCallBack<tAllocatorRef>*
         void CallBackAllCell(tSparseArrayCallBack<tAllocatorRef>* sCallBackRange);

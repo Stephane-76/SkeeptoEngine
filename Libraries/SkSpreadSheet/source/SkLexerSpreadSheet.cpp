@@ -158,12 +158,19 @@ namespace SkSpreadSheet {
     tInt tLexerToken::RowInt() { return(m_RowInt); }
 
     tString tLexerToken::FormulaKey() {
-        tStringStream wStream;
-        if (m_LockCol) wStream << "$";
-        wStream << "C";
-        if (m_LockRow) wStream << "$";
-        wStream << "R";
-        return(wStream.str());
+        // "$C$R" at most. A stringstream paid a locale and a heap buffer once
+        // per cell reference inside SetCellDependAndFormulaKey.
+        tChar wKey[4];
+        tSize wLength = 0;
+        if (m_LockCol) {
+            wKey[wLength++] = '$';
+        }
+        wKey[wLength++] = 'C';
+        if (m_LockRow) {
+            wKey[wLength++] = '$';
+        }
+        wKey[wLength++] = 'R';
+        return tString(wKey, wLength);
     }
 
     void tLexerToken::IndLex(tInt sIndex) { m_IndLex = sIndex; }

@@ -1326,12 +1326,36 @@ namespace SkRoot {
 
 
     tInt  tClassDate::WeekNum() {
-        struct tm wTMStruct;
-        DateToTMStruct(wTMStruct);
-        char wBuffer[3];
-        // Utiliser strftime avec "%V" pour obtenir le numéro de la semaine ISO
-        strftime(wBuffer, sizeof(wBuffer), "%V", &wTMStruct);
-        return atoi(wBuffer);
+        // ISO 8601 week of the Thursday of this week. strftime("%V") needs a
+        // libc-normalized tm; mktime() rejects year 1029 and leaves tm_yday at 0,
+        // which made "%V" return 52 instead of 11 for 15 March 1029.
+        tInt wYear = 0;
+        tInt wMonth = 0;
+        tInt wDay = 0;
+        YearMonthDay(wYear, wMonth, wDay);
+        const long long wDays = DaysFromCivil(wYear, static_cast<unsigned>(wMonth), static_cast<unsigned>(wDay));
+        int wIsoDow = static_cast<int>(((wDays + 4) % 7 + 7) % 7); // Mon=1 .. Sat=6, Sun=0
+        if (wIsoDow == 0) {
+            wIsoDow = 7;
+        }
+        const long long wThursday = wDays + static_cast<long long>(4 - wIsoDow);
+        int wThursdayYear = 1970;
+        unsigned wThursdayMonth = 1;
+        unsigned wThursdayDay = 1;
+        CivilFromDays(wThursday, wThursdayYear, wThursdayMonth, wThursdayDay);
+        const long long wJan1 = DaysFromCivil(wThursdayYear, 1, 1);
+        return static_cast<tInt>((wThursday - wJan1) / 7 + 1);
+    }
+
+    tBool tClassDate::IsExcelDate() {
+        tInt wYear = 0;
+        tInt wMonth = 0;
+        tInt wDay = 0;
+        YearMonthDay(wYear, wMonth, wDay);
+        // Excel 1900 date system. Earlier years (and years past 9999) are not dates.
+        return wYear >= 1900 && wYear <= 9999
+            && wMonth >= 1 && wMonth <= 12
+            && wDay >= 1 && wDay <= 31;
     }
 
 	tString tClassDate::UsDate(tBool sTime) {

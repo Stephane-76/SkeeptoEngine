@@ -52,11 +52,8 @@ namespace SkSpreadSheet {
                 if (wRoundTrip != wDate) {
                     return(false);
                 }
-                tInt wYear = 0;
-                tInt wMonth = 0;
-                tInt wDay = 0;
-                wUsDate.YearMonthDay(wYear, wMonth, wDay);
-                if (wYear >= 1900 && wYear <= 2100 && wMonth >= 1 && wMonth <= 12 && wDay >= 1 && wDay <= 31) {
+                // Round-trip already rejected text that is not a real date.
+                if (wUsDate.IsExcelDate()) {
                     oOut.SetDate(wUsDate.Value());
                     return(true);
                 }
@@ -75,13 +72,13 @@ namespace SkSpreadSheet {
 
             tVariant wParsed;
             wParsed.Parse(sValue);
-            if (wParsed.Type() == tVariantType::t_date) {
+            if (wParsed.IsDate() && tClassDate(wParsed.Date()).IsExcelDate()) {
                 oOut = wParsed;
                 return(true);
             }
             if (wNormalized != sValue) {
                 wParsed.Parse(wNormalized);
-                if (wParsed.Type() == tVariantType::t_date) {
+                if (wParsed.IsDate() && tClassDate(wParsed.Date()).IsExcelDate()) {
                     oOut = wParsed;
                     return(true);
                 }

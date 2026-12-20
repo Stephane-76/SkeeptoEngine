@@ -377,6 +377,12 @@ void TestSkFunction::TestFunctionDate() {
     CPPUNIT_ASSERT(wOk);
     CPPUNIT_ASSERT_EQUAL(tClassDate(2019, 3, 15).WeekNum(), m_Api->CellValue("N7").Int());
     CPPUNIT_ASSERT_EQUAL(11, m_Api->CellValue("N7").Int());
+    // 15 March 2019 is a Friday, ISO week 11. Same formula as a cell reference.
+    wOk = m_Api->UndoCellValue("B4", "15/03/2019");
+    CPPUNIT_ASSERT(wOk);
+    wOk = m_Api->UndoCellValue("N7", "=WEEKNUM(B4;21)");
+    CPPUNIT_ASSERT(wOk);
+    CPPUNIT_ASSERT_EQUAL(11, m_Api->CellValue("N7").Int());
     // System 1, week starts Sunday: 6 Jan 2019 is the first Sunday of week 2.
     wOk = m_Api->UndoCellValue("N7", "=WEEKNUM(DATE(2019,1,6),1)");
     CPPUNIT_ASSERT(wOk);

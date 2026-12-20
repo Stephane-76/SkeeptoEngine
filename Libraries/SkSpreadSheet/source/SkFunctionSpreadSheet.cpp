@@ -957,10 +957,21 @@ namespace SkSpreadSheet {
 				}
 				case tStackType::t_Range: {
 					tRange* wRange = wArg.Range();
+					if (wRange == nullptr) {
+						break;
+					}
 					tColRowCellRange* wColRowCellRange = wRange->ColRowCellRange();
-					tCallBackRangeCount wCallBackCount(wColRowCellRange);
-					wColRowCellRange->VisitorRange(wRange, &wCallBackCount);
-					wValue = wValue + wCallBackCount.Value();
+					if (wColRowCellRange == nullptr) {
+						break;
+					}
+					tInt wCount = 0;
+					wColRowCellRange->ForEachCellInRange(wRange, [&](tCell* sCell) -> tBool {
+						if (!sCell->Value().IsNull()) {
+							wCount++;
+						}
+						return true;
+					});
+					wValue = wValue + tVariant(wCount);
 					break;
 				}
 				default:
@@ -1039,10 +1050,22 @@ namespace SkSpreadSheet {
               }
               case tStackType::t_Range: {
 				tRange* wRange = wArg.Range();
+				if (wRange == nullptr) {
+					break;
+				}
 				tColRowCellRange* wColRowCellRange = wRange->ColRowCellRange();
-				tCallBackRangeCountA wCallBackCountA(wColRowCellRange);
-				wColRowCellRange->VisitorRange(wRange, &wCallBackCountA);
-				wValue = wValue + wCallBackCountA.Value();
+				if (wColRowCellRange == nullptr) {
+					break;
+				}
+				tInt wCount = 0;
+				wColRowCellRange->ForEachCellInRange(wRange, [&](tCell* sCell) -> tBool {
+					tVariant wCellValue = sCell->Value();
+					if (wCellValue.Type() == tVariantType::t_string || !wCellValue.IsNull()) {
+						wCount++;
+					}
+					return true;
+				});
+				wValue = wValue + tVariant(wCount);
                 break;
                 }
               default:

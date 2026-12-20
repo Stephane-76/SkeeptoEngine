@@ -1222,11 +1222,8 @@ void tUISpreadSheet::_OnCellChange(tCell* sCell,tVariant& sValue) {
                 if (wRoundTrip != sCandidate) {
                     return(false);
                 }
-                tInt wYear = 0;
-                tInt wMonth = 0;
-                tInt wDay = 0;
-                wUsDate.YearMonthDay(wYear, wMonth, wDay);
-                if (wYear >= 1900 && wYear <= 2100 && wMonth >= 1 && wMonth <= 12 && wDay >= 1 && wDay <= 31) {
+                // Round-trip already rejected text that is not a real date.
+                if (wUsDate.IsExcelDate()) {
                     wVariant.SetDate(wUsDate.Value());
                     return(true);
                 }

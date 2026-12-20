@@ -28,6 +28,30 @@ namespace SkSpreadSheet {
         return static_cast<tChar>(std::tolower(static_cast<unsigned char>(sChar)));
     }
 
+    // Ranges that cover a cell are registered on that row (and also on each column).
+    // Walking the row list and testing column bounds matches the old row/column
+    // intersection. Pressure3 keeps ~10 ranges on a row and ~1M on a column, so
+    // the column vector stays off this path.
+    static void AppendRangesCoveringCell(tColRowCellRange* sOwner, tColRow* sRow, tIndex sRowIndex, tIndex sColIndex, tColRow::tContainerRange::tResult* sResult) {
+        if (sOwner == nullptr || sRow == nullptr || sResult == nullptr) {
+            return;
+        }
+        tColRow::tContainerRange* wContainer = sRow->ContainerRange();
+        if (wContainer == nullptr || wContainer->Container() == nullptr) {
+            return;
+        }
+        for (tAllocatorRef wRangeRef : *wContainer->Container()) {
+            tRange* wRange = sOwner->Range(wRangeRef);
+            if (wRange == nullptr) {
+                continue;
+            }
+            if (wRange->LeftIndex() <= sColIndex && sColIndex <= wRange->RightIndex()
+                && wRange->TopIndex() <= sRowIndex && sRowIndex <= wRange->BottomIndex()) {
+                sResult->push_back(wRangeRef);
+            }
+        }
+    }
+
     static tBool FindStringsEqualIgnoreCase(const tString& sA, const tString& sB) {
         if (sA.size() != sB.size()) {
             return(false);
@@ -1435,8 +1459,7 @@ static void AssignInsertColRowCss(tWorkBook* sWorkBook, tColRow* sColRow, tForma
         assert(sCell->Row()!=nullptr);
         assert(sCell->Col()!=nullptr);
 #endif
-		// Not attribute
-		sCell->Row()->GetIntersection(sCell->Col(), sResult);
+		AppendRangesCoveringCell(this, sCell->Row(), sCell->RowIndex(), sCell->ColIndex(), sResult);
 #ifdef debugrangecovered
 		if (sResult->size() > 0) {
 			cout << "GetIndexersection " << endl;
@@ -1460,7 +1483,7 @@ static void AssignInsertColRowCss(tWorkBook* sWorkBook, tColRow* sColRow, tForma
 		tColRow* wRow = Row(sRow);
 		tColRow* wCol = Col(sCol);
 		if ((wRow != nullptr) && (wCol != nullptr)) {
-			wRow->GetIntersection(wCol, sResult);
+			AppendRangesCoveringCell(this, wRow, sRow, sCol, sResult);
 		}
 	}
     
@@ -1507,7 +1530,7 @@ static void AssignInsertColRowCss(tWorkBook* sWorkBook, tColRow* sColRow, tForma
         if (Row(sRow)==nullptr) return(make_tuple("",nullptr));
         if (Col(sCol)==nullptr) return(make_tuple("",nullptr));
         tColRow::tContainerRange::tResult wResult;
-        Row(sRow)->GetIntersection(Col(sCol), &wResult);
+        AppendRangesCoveringCell(this, Row(sRow), (tIndex)sRow, (tIndex)sCol, &wResult);
         tWorkBook* wWorkBook = Sheet()->WorkBook();
         for(auto wRangeRef : wResult) {
             tRange* wRange = Range(wRangeRef);
@@ -1528,7 +1551,7 @@ static void AssignInsertColRowCss(tWorkBook* sWorkBook, tColRow* sColRow, tForma
         const tInt wPrevRow = sRow - 1;
         if (wPrevRow >= 1 && Row(wPrevRow) != nullptr && Col(sCol) != nullptr) {
             tColRow::tContainerRange::tResult wPrevResult;
-            Row(wPrevRow)->GetIntersection(Col(sCol), &wPrevResult);
+            AppendRangesCoveringCell(this, Row(wPrevRow), (tIndex)wPrevRow, (tIndex)sCol, &wPrevResult);
             for (auto wRangeRef : wPrevResult) {
                 tRange* wRange = Range(wRangeRef);
                 if (!wRange->IsData()) {

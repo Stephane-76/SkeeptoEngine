@@ -69,6 +69,175 @@ namespace SkSpreadSheet {
 		return !ioSum.IsError();
 	}
 
+	// SUM of a range. Plain ints and doubles stay in locals so a million-cell
+	// column does not rewrite a tVariant, or go through a virtual callback, per cell.
+	// Text and blanks are ignored. Anything else flushes the running total and
+	// uses SumAccumulate (errors, bools, dates, cell classes).
+	static tBool AccumulateSumRange(tRange* sRange, tVariant& ioSum) {
+		tColRowCellRange* wCr = sRange->ColRowCellRange();
+		if (wCr == nullptr) {
+			return true;
+		}
+		tBool wIntMode = true;
+		tBool wDoubleMode = false;
+		tInt wInt = 0;
+		tDouble wDouble = 0.0;
+		tBool wSawNumber = false;
+		if (ioSum.Type() == tVariantType::t_int) {
+			wInt = ioSum.Int();
+			wSawNumber = true;
+		} else if (ioSum.Type() == tVariantType::t_double) {
+			wIntMode = false;
+			wDoubleMode = true;
+			wDouble = ioSum.Double();
+			wSawNumber = true;
+		} else if (ioSum.Type() != tVariantType::t_null) {
+			wIntMode = false;
+		}
+		tBool wOk = true;
+		auto wFlushNumber = [&]() {
+			if (!wSawNumber) {
+				return;
+			}
+			if (wIntMode) {
+				ioSum.SetInt(wInt);
+			} else if (wDoubleMode) {
+				ioSum.SetDouble(wDouble);
+			}
+			wIntMode = false;
+			wDoubleMode = false;
+		};
+		wCr->ForEachCellInRange(sRange, [&](tCell* sCell) -> tBool {
+			const tVariant& wVal = sCell->CalculableValue();
+			const tVariantType wType = wVal.Type();
+			if (wType == tVariantType::t_null || wType == tVariantType::t_string) {
+				return true;
+			}
+			if (wIntMode && wType == tVariantType::t_int) {
+				const tInt wAdd = wVal.Int();
+				if (((wAdd > 0) && (wInt > std::numeric_limits<tInt>::max() - wAdd))
+					|| ((wAdd < 0) && (wInt < std::numeric_limits<tInt>::min() - wAdd))) {
+					wDouble = static_cast<tDouble>(wInt) + static_cast<tDouble>(wAdd);
+					wIntMode = false;
+					wDoubleMode = true;
+				} else {
+					wInt += wAdd;
+				}
+				wSawNumber = true;
+				return true;
+			}
+			if (wIntMode && wType == tVariantType::t_double) {
+				wDouble = static_cast<tDouble>(wInt) + wVal.Double();
+				wIntMode = false;
+				wDoubleMode = true;
+				wSawNumber = true;
+				return true;
+			}
+			if (wDoubleMode && wType == tVariantType::t_double) {
+				wDouble += wVal.Double();
+				wSawNumber = true;
+				return true;
+			}
+			if (wDoubleMode && wType == tVariantType::t_int) {
+				wDouble += static_cast<tDouble>(wVal.Int());
+				wSawNumber = true;
+				return true;
+			}
+			wFlushNumber();
+			if (!SumAccumulate(ioSum, wVal)) {
+				wOk = false;
+				return false;
+			}
+			return true;
+		});
+		if (!wOk) {
+			return false;
+		}
+		if (wIntMode) {
+			ioSum.SetInt(wInt);
+		} else if (wDoubleMode) {
+			ioSum.SetDouble(wDouble);
+		}
+		return true;
+	}
+
+	// MIN or MAX of a range. Same rules as the old callbacks: the first occupied
+	// cell wins even when it is blank, later blanks are skipped, and a non-number
+	// falls back to tVariant compare. Plain ints and doubles stay in locals.
+	static tVariant AccumulateExtremeRange(tRange* sRange, tBool sMax) {
+		tVariant wExtreme;
+		tColRowCellRange* wCr = sRange->ColRowCellRange();
+		if (wCr == nullptr) {
+			return wExtreme;
+		}
+		tBool wHas = false;
+		tBool wIntMode = false;
+		tBool wDoubleMode = false;
+		tInt wInt = 0;
+		tDouble wDouble = 0.0;
+		wCr->ForEachCellInRange(sRange, [&](tCell* sCell) -> tBool {
+			const tVariant& wVal = sCell->CalculableValue();
+			const tVariantType wType = wVal.Type();
+			if (!wHas) {
+				if (wType == tVariantType::t_int) {
+					wInt = wVal.Int();
+					wIntMode = true;
+				} else if (wType == tVariantType::t_double) {
+					wDouble = wVal.Double();
+					wDoubleMode = true;
+				} else {
+					wExtreme = wVal;
+				}
+				wHas = true;
+				return true;
+			}
+			if (wType == tVariantType::t_null) {
+				return true;
+			}
+			if (wIntMode && wType == tVariantType::t_int) {
+				const tInt wNumber = wVal.Int();
+				if (sMax ? (wNumber > wInt) : (wNumber < wInt)) {
+					wInt = wNumber;
+				}
+				return true;
+			}
+			if (wIntMode && wType == tVariantType::t_double) {
+				wDouble = static_cast<tDouble>(wInt);
+				wIntMode = false;
+				wDoubleMode = true;
+				if (sMax ? (wVal.Double() > wDouble) : (wVal.Double() < wDouble)) {
+					wDouble = wVal.Double();
+				}
+				return true;
+			}
+			if (wDoubleMode && (wType == tVariantType::t_int || wType == tVariantType::t_double)) {
+				const tDouble wNumber = (wType == tVariantType::t_int)
+					? static_cast<tDouble>(wVal.Int()) : wVal.Double();
+				if (sMax ? (wNumber > wDouble) : (wNumber < wDouble)) {
+					wDouble = wNumber;
+				}
+				return true;
+			}
+			if (wIntMode) {
+				wExtreme.SetInt(wInt);
+				wIntMode = false;
+			} else if (wDoubleMode) {
+				wExtreme.SetDouble(wDouble);
+				wDoubleMode = false;
+			}
+			if (sMax ? (wVal > wExtreme) : (wVal < wExtreme)) {
+				wExtreme = wVal;
+			}
+			return true;
+		});
+		if (wIntMode) {
+			wExtreme.SetInt(wInt);
+		} else if (wDoubleMode) {
+			wExtreme.SetDouble(wDouble);
+		}
+		return wExtreme;
+	}
+
 	// Excel ROUNDDOWN/TRUNC: toward zero at num_digits precision.
 	static tVariant RoundTowardZero(tDouble sValue, tInt sDecimals) {
 		tVariant wValue;
@@ -154,10 +323,7 @@ namespace SkSpreadSheet {
 			if (wArg.Type() == tStackType::t_Range) {
 				tRange* wRange = wArg.Range();
 				if (wRange != nullptr) {
-					tColRowCellRange* wColRowCellRange = wRange->ColRowCellRange();
-					tCallBackRangeSum wCallBackSum(wColRowCellRange);
-					wColRowCellRange->VisitorRange(wRange, &wCallBackSum);
-					if (!SumAccumulate(wValue, wCallBackSum.Value())) {
+					if (!AccumulateSumRange(wRange, wValue)) {
 						return(tStackElem(wValue));
 					}
 				}
@@ -199,14 +365,37 @@ namespace SkSpreadSheet {
                 if (wRange == nullptr) {
                     continue;
                 }
-                tColRowCellRange* wColRowCellRange = wRange->ColRowCellRange();
-                tCallBackRangeAverage wCallBackAverage(wColRowCellRange);
-                wColRowCellRange->VisitorRange(wRange, &wCallBackAverage);
-                if (wCallBackAverage.Value().IsError()) {
-                    return(tStackElem(wCallBackAverage.Value()));
+                tVariant wRangeSum(0.0);
+                tInt wRangeCount = 0;
+                tBool wError = false;
+                tColRowCellRange* wCr = wRange->ColRowCellRange();
+                if (wCr != nullptr) {
+                    tDouble wSum = 0.0;
+                    wCr->ForEachCellInRange(wRange, [&](tCell* sCell) -> tBool {
+                        const tVariant& wVal = sCell->CalculableValue();
+                        if (wVal.IsError()) {
+                            wRangeSum = wVal;
+                            wError = true;
+                            return false;
+                        }
+                        if (wVal.IsDouble()) {
+                            wSum += wVal.Double();
+                            wRangeCount++;
+                        } else if (wVal.IsInt()) {
+                            wSum += static_cast<tDouble>(wVal.Int());
+                            wRangeCount++;
+                        }
+                        return true;
+                    });
+                    if (!wError) {
+                        wRangeSum.SetDouble(wSum);
+                    }
                 }
-                wValue = wValue + wCallBackAverage.Value();
-                wNb += wCallBackAverage.Count();
+                if (wError) {
+                    return(tStackElem(wRangeSum));
+                }
+                wValue = wValue + wRangeSum;
+                wNb += wRangeCount;
             } else if (wArg.Type() == tStackType::t_Array) {
                 tArrayValue* wArray = wArg.Array();
                 if (wArray == nullptr) continue;
@@ -2192,11 +2381,9 @@ namespace SkSpreadSheet {
 			if (wArg.Type() == tStackType::t_Range) {
 				tRange* wRange = wArg.Range();
 				if (wRange != nullptr) {
-					tColRowCellRange* wColRowCellRange = wRange->ColRowCellRange();
-					tCallBackRangeMin wCallBackMin(wColRowCellRange);
-					wColRowCellRange->VisitorRange(wRange, &wCallBackMin);
-					if (wFirst) { wValue = wCallBackMin.Value(); wFirst = false; }
-					else { tVariant wMinVal = wCallBackMin.Value(); if ((wMinVal.Type()!=tVariantType::t_null) && (wMinVal < wValue)) wValue = wMinVal; }
+					tVariant wMinVal = AccumulateExtremeRange(wRange, false);
+					if (wFirst) { wValue = wMinVal; wFirst = false; }
+					else if ((wMinVal.Type()!=tVariantType::t_null) && (wMinVal < wValue)) wValue = wMinVal;
 				}
 			} else if (wArg.Type() == tStackType::t_Array) {
 				tArrayValue* wArray = wArg.Array();
@@ -2252,11 +2439,9 @@ namespace SkSpreadSheet {
 			if (wArg.Type() == tStackType::t_Range) {
 				tRange* wRange = wArg.Range();
 				if (wRange != nullptr) {
-					tColRowCellRange* wColRowCellRange = wRange->ColRowCellRange();
-					tCallBackRangeMax wCallBackMax(wColRowCellRange);
-					wColRowCellRange->VisitorRange(wRange, &wCallBackMax);
-					if (wFirst) { wValue = wCallBackMax.Value(); wFirst = false; }
-					else { tVariant wMaxVal = wCallBackMax.Value(); if ((wMaxVal.Type()!=tVariantType::t_null) && (wMaxVal > wValue)) wValue = wMaxVal; }
+					tVariant wMaxVal = AccumulateExtremeRange(wRange, true);
+					if (wFirst) { wValue = wMaxVal; wFirst = false; }
+					else if ((wMaxVal.Type()!=tVariantType::t_null) && (wMaxVal > wValue)) wValue = wMaxVal;
 				}
 			} else if (wArg.Type() == tStackType::t_Array) {
 				tArrayValue* wArray = wArg.Array();
@@ -4012,10 +4197,18 @@ namespace SkSpreadSheet {
             if (wArg.Type() == tStackType::t_Range) {
                 tRange* wRange = wArg.Range();
                 if (wRange != nullptr) {
-                    tColRowCellRange* wColRowCellRange = wRange->ColRowCellRange();
-                    tCallBackRangeProduct wCallBackProduct(wColRowCellRange);
-                    wColRowCellRange->VisitorRange(wRange, &wCallBackProduct);
-                    wValue = wValue * wCallBackProduct.Value();
+                    tVariant wRangeProduct(1);
+                    tColRowCellRange* wCr = wRange->ColRowCellRange();
+                    if (wCr != nullptr) {
+                        wCr->ForEachCellInRange(wRange, [&](tCell* sCell) -> tBool {
+                            tVariant wNumericValue = TryConvertStringToNumber(sCell->CalculableValue());
+                            if (wNumericValue.IsInt() || wNumericValue.IsDouble()) {
+                                wRangeProduct = wRangeProduct * wNumericValue;
+                            }
+                            return true;
+                        });
+                    }
+                    wValue = wValue * wRangeProduct;
                 }
             } else if (wArg.Type() == tStackType::t_Array) {
                 tArrayValue* wArray = wArg.Array();

@@ -718,6 +718,10 @@ namespace SkRoot {
         /// @return		tInt
         tInt  WeekNum();
 
+        /// @brief      Excel 1900 date system: January 1, 1900 through December 31, 9999.
+        /// @return		tBool
+        tBool IsExcelDate();
+
         /// @brief      get Us date
         /// @param[in]  sTime wiith time
         /// @return		tString

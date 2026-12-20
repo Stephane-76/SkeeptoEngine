@@ -408,24 +408,24 @@ namespace SkRoot {
                 if (wIsHour==1) sValue+=":00";
                 // Date Long + Hour
                 tString wFormat= wLocale->FormatDateLong()+" "+wLocale->FormatTimeLong();
-                if (wClassDate.ParseDateTime(sValue.c_str(),wFormat.c_str())) {
+                if (wClassDate.ParseDateTime(sValue.c_str(),wFormat.c_str()) && wClassDate.IsExcelDate()) {
                     SetDate(wClassDate.Value());
                     return(tVariantType::t_date);
                 }
                 // Date Short + Hour
                 wFormat= wLocale->FormatDateShort()+" "+wLocale->FormatTimeLong();
-                if (wClassDate.ParseDateTime(sValue.c_str(),wFormat.c_str())) {
+                if (wClassDate.ParseDateTime(sValue.c_str(),wFormat.c_str()) && wClassDate.IsExcelDate()) {
                     SetDate(wClassDate.Value());
                     return(tVariantType::t_date);
                 }
             } else {
                 // Date Long
-                if (wClassDate.ParseDateTime(sValue.c_str(),wLocale->FormatDateLong().c_str())) {
+                if (wClassDate.ParseDateTime(sValue.c_str(),wLocale->FormatDateLong().c_str()) && wClassDate.IsExcelDate()) {
                     SetDate(wClassDate.Value());
                     return(tVariantType::t_date);
                 }
                 // Date Short
-                if (wClassDate.ParseDateTime(sValue.c_str(),wLocale->FormatDateShort().c_str())) {
+                if (wClassDate.ParseDateTime(sValue.c_str(),wLocale->FormatDateShort().c_str()) && wClassDate.IsExcelDate()) {
                     SetDate(wClassDate.Value());
                     return(tVariantType::t_date);
                 }

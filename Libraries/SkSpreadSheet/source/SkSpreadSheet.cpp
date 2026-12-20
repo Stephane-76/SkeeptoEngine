@@ -383,7 +383,7 @@ namespace SkSpreadSheet {
         m_FunctionDictionary.AddFunctionRef("MONTH","Month","Date",1, new tFunctionMonth);
         m_FunctionDictionary.AddFunctionRef("DAY","Day","Date", 1, new tFunctionDay);
         m_FunctionDictionary.AddFunctionRef("WEEKDAY","Day of week","Date",2, new tFunctionWeekDay);
-        m_FunctionDictionary.AddFunctionRef("WEEKNUM","Week Number","Date",1, new tFunctionWeekNum);
+        m_FunctionDictionary.AddFunctionRef("WEEKNUM","Week Number","Date",2, new tFunctionWeekNum);
         m_FunctionDictionary.AddFunctionRef("TIME","Time","Date",3, new tFunctionTime);
         m_FunctionDictionary.AddFunctionRef("EDATE","Edate","Date",2, new tFunctionEdate);
         m_FunctionDictionary.AddFunctionRef("EOMONTH","Eomonth","Date",2, new tFunctionEomonth);

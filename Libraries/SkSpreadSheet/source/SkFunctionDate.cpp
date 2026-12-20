@@ -211,7 +211,11 @@ static tInt ExcelWeekNumSystem1(tClassDate sDate, tInt sReturnType) {
         }
         // Excel normalizes out-of-range month/day (e.g. DATE(y,13,0) -> last day of December y).
         // tClassDate::Set() relies on mktime, which rolls tm_mon/tm_mday over, so pass the raw values.
+        // A result outside 1900-01-01 .. 9999-12-31 is #NUM!.
         tClassDate wClassDate(wYearInt, wMonthInt, wDayInt);
+        if (!wClassDate.IsExcelDate()) {
+            return(tStackElem(tVariant(tClassError(tTypeError::t_num, "#NUM!"))));
+        }
         tVariant wReturn;
         wReturn.SetDate(wClassDate.Value());
         return(tStackElem(wReturn));
@@ -313,6 +317,9 @@ static tInt ExcelWeekNumSystem1(tClassDate sDate, tInt sReturnType) {
         return(tStackElem(tVariant(wResult)));
     }
 
+    // Defined later; WEEKNUM coerces a text date the same way DATEVALUE does.
+    static tVariant DateValueFromText(const tString& sText);
+
     //======================================================================
     tFunctionWeekNum::tFunctionWeekNum() : tFunctionDate() {}
     
@@ -336,8 +343,25 @@ static tInt ExcelWeekNumSystem1(tClassDate sDate, tInt sReturnType) {
                 return(tStackElem(tVariant(tClassError(tTypeError::t_num, "#NUM!"))));
             if (!StackElemToVariant(wArgs[1], wArg)) return(tStackElem(tVariant(tClassError(tTypeError::t_arg, ""))));
         }
-        if (wArg.IsDate()) {
-            tClassDate wDate(wArg.Date());
+        if (wArg.IsError()) {
+            return(tStackElem(wArg));
+        }
+        tClassDate wDate;
+        tBool wHaveDate = false;
+        if (wArg.IsDate() || wArg.IsInt() || wArg.IsDouble()) {
+            wDate = tClassDate(wArg);
+            wHaveDate = true;
+        } else if (wArg.IsString()) {
+            tVariant wParsed = DateValueFromText(wArg.String());
+            if (wParsed.IsError()) {
+                return(tStackElem(wParsed));
+            }
+            if (wParsed.IsDate()) {
+                wDate = tClassDate(wParsed.Date());
+                wHaveDate = true;
+            }
+        }
+        if (wHaveDate) {
             // One argument keeps the historical ISO week (same as ISOWEEKNUM / return_type 21).
             if (wArgs.size() == 1 || wReturnType == 21) {
                 return(tStackElem(tVariant(wDate.WeekNum())));
