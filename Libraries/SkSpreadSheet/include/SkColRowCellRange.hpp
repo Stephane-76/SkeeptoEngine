@@ -148,8 +148,7 @@ namespace SkSpreadSheet {
         /// @return		        tIndex
         tAllocatorRef		    m_SheetAllocator;
 
-        ///! Clear in progress
-        ///! no test
+        ///! True only while clear() tears down allocators, so tCell::Clear() skips dependents.
         tBool                   m_ClearInProgress;
         
         // Volatile cells keyed by allocator ref (not raw tCell*): after Delete the slot
@@ -495,6 +494,12 @@ namespace SkSpreadSheet {
         /// @param[in]  sAllocatorRef tAllocatorRef
         /// @return        tBool
         tBool IsDeletedRange(tAllocatorRef sAllocatorRef);
+
+        /// @brief      Tell whether a range pointer still designates a live range of this sheet.
+        ///             The pointed range is never read, so the pointer may be stale (range already deleted).
+        /// @param[in]  sRange const tRange*
+        /// @return     tBool
+        tBool IsLiveRange(const tRange* sRange) const;
     
 
         /// @brief  Renum row (SkColRow)
@@ -908,12 +913,15 @@ namespace SkSpreadSheet {
 
         /// @brief CF geometry must not carry merge flags (covered-range undo can set both).
         void StripMergedOnConditionalFormatRanges();
+
+        /// @brief Keep conditional-format keys aligned with range refs after row/col shifts.
+        void RefreshConditionalFormatKeys();
         
          /// @brief     Return Conditional Format Container
         /// @return     tConditionalFormatContainer*
         tConditionalFormatContainer* ConditionalFormatContainer();
         
-        /// @Brief ReturnClear in progress
+        /// @brief Return true while clear() is tearing down allocators.
         tBool  ClearInProgress();
 
         /// @brief Release row/col/cell/CF css refs before bulk allocator clear (workbook-scoped pool).

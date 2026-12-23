@@ -15,6 +15,8 @@
 #include <cstring>
 #include <cstdint>
 #include <algorithm>
+#include <functional>
+#include <vector>
 
 #define _debuglex
 #define _debugpush
@@ -951,6 +953,45 @@ static tBool NamedDefinitionMayProduceMatrixSpill(tCell* sCell, const tString& s
             }
            
             case tKind::LabelSquare: {
+                // Stored-array index: A1[1], A1.Items[1], (expr)[1], or Name[1] when Name is not a data table.
+                // Keep LabelSquare in the lexer so Table[Col] still works.
+                tBool wArrayIndex = false;
+                if (!wStackCell.empty()) {
+                    tKind wTopKind = wStackCell.top()->Kind();
+                    if (wTopKind == tKind::Cell) {
+                        wArrayIndex = true;
+                    } else if (wTopKind == tKind::Name) {
+                        wArrayIndex = !IsDataTableName(wStackCell.top()->Lexeme());
+                    }
+                } else if ((wLastToken.Kind() == tKind::Attribute)
+                           || (wLastToken.Kind() == tKind::RightParen)
+                           || (wLastToken.Kind() == tKind::Cell)
+                           || (wLastToken.Kind() == tKind::Hash)) {
+                    wArrayIndex = true;
+                } else if ((wLastToken.Kind() == tKind::Identifier)
+                           && !IsDataTableName(wLastToken.Lexeme())
+                           && !IsTableName(&wLastToken)) {
+                    wArrayIndex = true;
+                }
+                if (wArrayIndex) {
+                    if (!FlushPendingArrayIndexBase(wStackCell, wAttribute)) {
+                        tStringStream wStream;
+                        wStream << "Syntax error  !";
+                        Error(wStream.str(), wLex.Line(), wLex.Column());
+                        CompilError(tErrorFormula::t_Ref);
+                        return("");
+                    }
+                    wAttribute = "";
+                    if (!CollectArrayIndexRefs(wLexerToken.Lexeme())) {
+                        tStringStream wStream;
+                        wStream << "Syntax error  !";
+                        Error(wStream.str(), wLex.Line(), wLex.Column());
+                        CompilError(tErrorFormula::t_SyntaxError);
+                        return("");
+                    }
+                    wTokenLex = "[" + wLexerToken.Lexeme() + "]";
+                    break;
+                }
                 // Search Sheet Table or nothing
                 tLexerToken* wTable=nullptr;
                 tBool wOk=true;
@@ -1454,6 +1495,313 @@ static tBool NamedDefinitionMayProduceMatrixSpill(tCell* sCell, const tString& s
     SkInline tBool tLemonInterface::IsTableName(tLexerToken* sLexerToken) {
         return((sLexerToken->Kind()==tKind::LabelDouble) ||
                (sLexerToken->Kind()==tKind::LabelSimple));
+    }
+
+    tBool tLemonInterface::IsDataTableName(const tString& sName) {
+        if ((m_WorkBook == nullptr) || sName.empty()) {
+            return(false);
+        }
+        tRange* wRange = m_WorkBook->FindRangeNamed(sName);
+        return((wRange != nullptr) && wRange->IsData());
+    }
+
+    namespace {
+        tBool IsArrayIndexSep(tChar sChar, tChar sArg) {
+            return((sChar == ',') || (sChar == ';') || (sChar == sArg));
+        }
+
+        tVectorString SplitArrayIndexArgs(const tString& sLexeme, tChar sArg) {
+            tVectorString wParts;
+            tString wCurrent;
+            tInt wDepth = 0;
+            for (tSize wI = 0; wI < sLexeme.size(); ++wI) {
+                tChar wC = sLexeme[wI];
+                if (wC == '(') {
+                    wDepth++;
+                    wCurrent += wC;
+                } else if (wC == ')') {
+                    if (wDepth > 0) {
+                        wDepth--;
+                    }
+                    wCurrent += wC;
+                } else if ((wDepth == 0) && IsArrayIndexSep(wC, sArg)) {
+                    wParts.push_back(wCurrent);
+                    wCurrent.clear();
+                } else {
+                    wCurrent += wC;
+                }
+            }
+            wParts.push_back(wCurrent);
+            return(wParts);
+        }
+
+        tString TrimArrayIndexPart(const tString& sPart) {
+            tSize wBegin = 0;
+            tSize wEnd = sPart.size();
+            while ((wBegin < wEnd) && ((sPart[wBegin] == ' ') || (sPart[wBegin] == '\t'))) {
+                wBegin++;
+            }
+            while ((wEnd > wBegin) && ((sPart[wEnd - 1] == ' ') || (sPart[wEnd - 1] == '\t'))) {
+                wEnd--;
+            }
+            return(sPart.substr(wBegin, wEnd - wBegin));
+        }
+
+        tString AttributeNameFromToken(const tLexerToken& sToken) {
+            tString wName = sToken.Lexeme();
+            if ((!wName.empty()) && (wName[0] == '.')) {
+                wName.erase(0, 1);
+            }
+            return(wName);
+        }
+    }
+
+    tBool tLemonInterface::FlushPendingArrayIndexBase(tStackLexerToken& sStack, tString& sAttribute) {
+        if (sStack.empty()) {
+            return(true);
+        }
+        if (sStack.size() == 1) {
+            tLexerToken* wToken1 = sStack.top();
+            sStack.pop();
+            if (wToken1->Kind() == tKind::Cell) {
+                SetCell(wToken1, sAttribute);
+                return(true);
+            }
+            if (wToken1->Kind() == tKind::Name) {
+                return(SetCellClassOrRangeNamed(m_InterfaceCompil->Sheet(), wToken1, sAttribute));
+            }
+            return(false);
+        }
+        if (sStack.size() == 2) {
+            tLexerToken* wToken2 = sStack.top();
+            sStack.pop();
+            tLexerToken* wToken1 = sStack.top();
+            sStack.pop();
+            if ((wToken1->Kind() == tKind::Sheet) && (wToken2->Kind() == tKind::Cell)) {
+                SetSheetCell(wToken1, wToken2, sAttribute);
+                return(true);
+            }
+            if ((wToken1->Kind() == tKind::Sheet) && (wToken2->Kind() == tKind::Name)) {
+                tSheet* wSheet = SheetByToken(wToken1);
+                return(SetCellClassOrRangeNamed(wSheet, wToken2, sAttribute));
+            }
+            return(false);
+        }
+        return(false);
+    }
+
+    tBool tLemonInterface::CollectArrayIndexRefs(const tString& sLexeme) {
+        tVectorString wParts = SplitArrayIndexArgs(sLexeme, m_Arg);
+        if (wParts.empty() || (wParts.size() > 2)) {
+            return(false);
+        }
+        for (tSize wP = 0; wP < wParts.size(); ++wP) {
+            tString wPart = TrimArrayIndexPart(wParts[wP]);
+            if (wPart.empty()) {
+                return(false);
+            }
+            tLexer wLex(wPart.c_str());
+            wLex.SeparatorArg(m_Arg);
+            wLex.SeparatorDecimal(m_Decimal);
+            tLexerToken wTok = wLex.next();
+            tLexerToken wSheetTok;
+            tBool wHaveSheet = false;
+            while (!wTok.is_one_of(tKind::End, tKind::Unexpected)) {
+                if (wTok.Kind() == tKind::Sheet) {
+                    wSheetTok = wTok;
+                    wHaveSheet = true;
+                    wTok = wLex.next();
+                    continue;
+                }
+                if ((wTok.Kind() == tKind::Cell) || (wTok.Kind() == tKind::Identifier)) {
+                    tLexerToken wRefTok = wTok;
+                    if (wRefTok.Kind() == tKind::Identifier) {
+                        wRefTok.Kind(tKind::Name);
+                    }
+                    tLexerToken wNext = wLex.next();
+                    tString wAttr;
+                    if (wNext.Kind() == tKind::Attribute) {
+                        wAttr = AttributeNameFromToken(wNext);
+                        wNext = wLex.next();
+                    }
+                    if (wRefTok.Kind() == tKind::Cell) {
+                        if (wHaveSheet) {
+                            SetSheetCell(&wSheetTok, &wRefTok, wAttr);
+                        } else {
+                            SetCell(&wRefTok, wAttr);
+                        }
+                    } else if (!IsLetName(wRefTok.Lexeme())) {
+                        tSheet* wSheet = wHaveSheet ? SheetByToken(&wSheetTok) : m_InterfaceCompil->Sheet();
+                        SetCellClassOrRangeNamed(wSheet, &wRefTok, wAttr);
+                    }
+                    wHaveSheet = false;
+                    wTok = wNext;
+                    continue;
+                }
+                wHaveSheet = false;
+                wTok = wLex.next();
+            }
+            if (wTok.Kind() == tKind::Unexpected) {
+                return(false);
+            }
+        }
+        return(true);
+    }
+
+    tBool tLemonInterface::CompileArrayIndexExpr(const tString& sExpr) {
+        tString wPart = TrimArrayIndexPart(sExpr);
+        if (wPart.empty()) {
+            return(false);
+        }
+        tLexer wLex(wPart.c_str());
+        wLex.SeparatorArg(m_Arg);
+        wLex.SeparatorDecimal(m_Decimal);
+        std::vector<tLexerToken> wTokens;
+        for (tLexerToken wTok = wLex.next(); !wTok.is(tKind::End); wTok = wLex.next()) {
+            if (wTok.Kind() == tKind::Unexpected) {
+                return(false);
+            }
+            wTokens.push_back(wTok);
+        }
+        tSize wPos = 0;
+        // Recursive descent: expr = term ((+|-) term)* ; term = unary ((*|/) unary)* ; unary = -unary | primary
+        std::function<tBool()> wParseExpr;
+        std::function<tBool()> wParseTerm;
+        std::function<tBool()> wParseUnary;
+        std::function<tBool()> wParsePrimary;
+        wParsePrimary = [&]() -> tBool {
+            if (wPos >= wTokens.size()) {
+                return(false);
+            }
+            tLexerToken& wTok = wTokens[wPos];
+            if (wTok.Kind() == tKind::LeftParen) {
+                wPos++;
+                if (!wParseExpr()) {
+                    return(false);
+                }
+                if ((wPos >= wTokens.size()) || (wTokens[wPos].Kind() != tKind::RightParen)) {
+                    return(false);
+                }
+                wPos++;
+                return(true);
+            }
+            if (wTok.Kind() == tKind::Integer) {
+                PushInteger(&wTok);
+                wPos++;
+                return(true);
+            }
+            if (wTok.Kind() == tKind::Float) {
+                PushFloat(&wTok);
+                wPos++;
+                return(true);
+            }
+            if (wTok.Kind() == tKind::Bool) {
+                PushBool(&wTok);
+                wPos++;
+                return(true);
+            }
+            if (wTok.Kind() == tKind::Sheet) {
+                tLexerToken wSheetTok = wTok;
+                wPos++;
+                if (wPos >= wTokens.size()) {
+                    return(false);
+                }
+                tLexerToken wRefTok = wTokens[wPos];
+                wPos++;
+                tLexerToken* wAttrTok = nullptr;
+                tLexerToken wAttrStore;
+                if ((wPos < wTokens.size()) && (wTokens[wPos].Kind() == tKind::Attribute)) {
+                    wAttrStore = wTokens[wPos];
+                    wAttrTok = &wAttrStore;
+                    wPos++;
+                }
+                if (wRefTok.Kind() == tKind::Cell) {
+                    PushSheetCell(&wSheetTok, &wRefTok, wAttrTok);
+                    return(true);
+                }
+                if (wRefTok.Kind() == tKind::Identifier) {
+                    PushSheetID(&wSheetTok, &wRefTok, wAttrTok);
+                    return(CompilError() == tErrorFormula::t_None);
+                }
+                return(false);
+            }
+            if (wTok.Kind() == tKind::Cell) {
+                tLexerToken wCellTok = wTok;
+                wPos++;
+                tLexerToken* wAttrTok = nullptr;
+                tLexerToken wAttrStore;
+                if ((wPos < wTokens.size()) && (wTokens[wPos].Kind() == tKind::Attribute)) {
+                    wAttrStore = wTokens[wPos];
+                    wAttrTok = &wAttrStore;
+                    wPos++;
+                }
+                PushCell(&wCellTok, wAttrTok);
+                return(true);
+            }
+            if (wTok.Kind() == tKind::Identifier) {
+                tLexerToken wIdTok = wTok;
+                wPos++;
+                tLexerToken* wAttrTok = nullptr;
+                tLexerToken wAttrStore;
+                if ((wPos < wTokens.size()) && (wTokens[wPos].Kind() == tKind::Attribute)) {
+                    wAttrStore = wTokens[wPos];
+                    wAttrTok = &wAttrStore;
+                    wPos++;
+                }
+                PushID(&wIdTok, wAttrTok);
+                return(CompilError() == tErrorFormula::t_None);
+            }
+            return(false);
+        };
+        wParseUnary = [&]() -> tBool {
+            if ((wPos < wTokens.size()) && (wTokens[wPos].Kind() == tKind::Minus)) {
+                wPos++;
+                if (!wParseUnary()) {
+                    return(false);
+                }
+                PushOp(tKind::UnaryMinus);
+                return(true);
+            }
+            if ((wPos < wTokens.size()) && (wTokens[wPos].Kind() == tKind::Plus)) {
+                wPos++;
+                return(wParseUnary());
+            }
+            return(wParsePrimary());
+        };
+        wParseTerm = [&]() -> tBool {
+            if (!wParseUnary()) {
+                return(false);
+            }
+            while ((wPos < wTokens.size())
+                   && ((wTokens[wPos].Kind() == tKind::Times) || (wTokens[wPos].Kind() == tKind::Divide))) {
+                tKind wOp = wTokens[wPos].Kind();
+                wPos++;
+                if (!wParseUnary()) {
+                    return(false);
+                }
+                PushOp(wOp);
+            }
+            return(true);
+        };
+        wParseExpr = [&]() -> tBool {
+            if (!wParseTerm()) {
+                return(false);
+            }
+            while ((wPos < wTokens.size())
+                   && ((wTokens[wPos].Kind() == tKind::Plus) || (wTokens[wPos].Kind() == tKind::Minus))) {
+                tKind wOp = wTokens[wPos].Kind();
+                wPos++;
+                if (!wParseTerm()) {
+                    return(false);
+                }
+                PushOp(wOp);
+            }
+            return(true);
+        };
+        if (!wParseExpr() || (wPos != wTokens.size())) {
+            return(false);
+        }
+        return(true);
     }
     
 
@@ -2472,7 +2820,31 @@ static tBool NamedDefinitionMayProduceMatrixSpill(tCell* sCell, const tString& s
         return PushTable(nullptr, &wSynthetic);
     }
 
-    tBool tLemonInterface::PushTable(tLexerToken* sTable, tLexerToken* sCol) {
+        void tLemonInterface::PushArrayIndex(tLexerToken* sIndexToken) {
+            if (sIndexToken == nullptr) {
+                Error("Syntax error !", -1, -1);
+                CompilError(tErrorFormula::t_SyntaxError);
+                return;
+            }
+            tVectorString wParts = SplitArrayIndexArgs(sIndexToken->Lexeme(), m_Arg);
+            if (wParts.empty() || (wParts.size() > 2)) {
+                Error("Syntax error !", -1, -1);
+                CompilError(tErrorFormula::t_SyntaxError);
+                return;
+            }
+            for (tSize wP = 0; wP < wParts.size(); ++wP) {
+                if (!CompileArrayIndexExpr(wParts[wP])) {
+                    Error("Syntax error !", -1, -1);
+                    CompilError(tErrorFormula::t_SyntaxError);
+                    return;
+                }
+            }
+            tVariant wOp;
+            wOp.Extra(static_cast<tShort>(wParts.size()));
+            m_CurrentFormula.Push(tKind::ArrayIndex, wOp);
+        }
+
+        tBool tLemonInterface::PushTable(tLexerToken* sTable, tLexerToken* sCol) {
 #ifdef debugpush
         cout << "Lemon P TA ";
         if (sTable!=nullptr) cout << sTable->Lexeme() <<  ":";
@@ -2480,6 +2852,16 @@ static tBool NamedDefinitionMayProduceMatrixSpill(tCell* sCell, const tString& s
 #endif
         tString wTableName;
         tRange* wTableRange=nullptr;
+        // Named range / cell that is not a data table: Name[1] is a stored-array index.
+        if ((sTable != nullptr) && (sTable->Kind() == tKind::Identifier)
+            && !IsDataTableName(sTable->Lexeme())) {
+            PushID(sTable, nullptr);
+            if (CompilError() != tErrorFormula::t_None) {
+                return(false);
+            }
+            PushArrayIndex(sCol);
+            return(CompilError() == tErrorFormula::t_None);
+        }
         // if s table is Null ptr search Table Recover (use cell's sheet, not ActiveSheet, for correct table in iterative calculation)
         if (sTable==nullptr) {
             tie(wTableName,wTableRange)=m_InterfaceCompil->Sheet()->FindRangeDataCovered(m_InterfaceCompil->RowIndex(),

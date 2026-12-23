@@ -190,6 +190,28 @@ expr ::= CELL(B) attribute(C). {  wInterface->PushCell(B.m_Token,C.m_Token); }
 // Sheet!Cell
 expr ::= SHEET(B) CELL(C) attribute(D). {  wInterface->PushSheetCell(B.m_Token,C.m_Token,D.m_Token); }
 
+// Stored-array index: A1[1], A1.Dimensions[1], Sheet!A1[2,1]
+expr ::= CELL(B) attribute(C) LABELSQUARE(D). {
+  wInterface->PushCell(B.m_Token, C.m_Token);
+  wInterface->PushArrayIndex(D.m_Token);
+}
+expr ::= SHEET(B) CELL(C) attribute(D) LABELSQUARE(E). {
+  wInterface->PushSheetCell(B.m_Token, C.m_Token, D.m_Token);
+  wInterface->PushArrayIndex(E.m_Token);
+}
+// Named range / cell class with attribute: MyName.Dimensions[1]
+expr ::= ID(B) ATTRIBUTE(C) LABELSQUARE(D). {
+  wInterface->PushID(B.m_Token, C.m_Token);
+  wInterface->PushArrayIndex(D.m_Token);
+}
+expr ::= SHEET(B) ID(C) ATTRIBUTE(D) LABELSQUARE(E). {
+  wInterface->PushSheetID(B.m_Token, C.m_Token, D.m_Token);
+  wInterface->PushArrayIndex(E.m_Token);
+}
+// Function result or parenthesized expression: INDEX(A1,1)[1], (A1)[2]
+expr ::= funcBegin funcEnd LABELSQUARE(B). { wInterface->PushArrayIndex(B.m_Token); }
+expr ::= LEFTPARENT expr RIGHTPARENT LABELSQUARE(B). { wInterface->PushArrayIndex(B.m_Token); }
+
 // Excel spilled-range operator: D14# / Sheet!D14# (full dynamic-array footprint, else #REF!).
 expr ::= CELL(B) HASH. { wInterface->PushSpillRef(B.m_Token); }
 expr ::= SHEET(B) CELL(C) HASH. { wInterface->PushSheetSpillRef(B.m_Token, C.m_Token); }

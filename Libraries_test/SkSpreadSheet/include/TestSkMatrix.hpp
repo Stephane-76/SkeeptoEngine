@@ -61,6 +61,15 @@ class TestSkMatrix : public CPPUNIT_NS::TestFixture {
 	CPPUNIT_TEST(TestVStack);
 	CPPUNIT_TEST(TestSortBy);
 	CPPUNIT_TEST(TestCountSumIfsArray);
+	CPPUNIT_TEST(TestCountSumIfsCriterionOperators);
+	CPPUNIT_TEST(TestCountSumIfsCriterionShapes);
+	CPPUNIT_TEST(TestCountSumIfsCriterionScalars);
+	CPPUNIT_TEST(TestCountSumIfsWildcardStar);
+	CPPUNIT_TEST(TestCountSumIfsCriterionInvalid);
+	CPPUNIT_TEST(TestMatrixRangeBroadcast);
+	CPPUNIT_TEST(TestMatrixRangeMismatch);
+	CPPUNIT_TEST(TestArrayShapeMismatch);
+	CPPUNIT_TEST(TestStackElemMove);
 	CPPUNIT_TEST(TestLetLeagueTableLiterals);
 	CPPUNIT_TEST(TestNamedLambda);
 	CPPUNIT_TEST(TestNamedLambdaRecursive);
@@ -151,6 +160,24 @@ private:
 	void TestCountSumIfsArray();
 	/// End-to-end league table (Excel D17 pattern): LET with array COUNTIFS + a SWITCH literal header + a
 	/// multi-key SORT with literal keys. Several literals ({…}) coexist in one formula as in-memory arrays.
+	/// COUNTIF(S)/SUMIF(S) with array criteria holding operators, wildcards or negations (no frequency-map shortcut).
+	void TestCountSumIfsCriterionOperators();
+	/// COUNTIF(S)/SUMIF(S)/MAXIFS/MINIFS criterion shapes: row, 2D, several arrays broadcast together, incompatible shapes.
+	void TestCountSumIfsCriterionShapes();
+	/// COUNTIF(S)/SUMIF(S)/MAXIFS/MINIFS criteria that stay scalar: cell, one-cell range, whole column, one-element array.
+	void TestCountSumIfsCriterionScalars();
+	/// COUNTIF(S)/SUMIF(S) wildcard '*' also matches an empty run: "X*" matches the exact text "X".
+	void TestCountSumIfsWildcardStar();
+	/// COUNTIF(S)/SUMIF(S)/MAXIFS/MINIFS reject a criterion without a usable value (null cell, null or empty array, null range).
+	void TestCountSumIfsCriterionInvalid();
+	/// Two multi-cell ranges of different shapes: column op row broadcasts to 2D; shape rule of tMatrix::ResultSize.
+	void TestMatrixRangeBroadcast();
+	/// Two multi-cell ranges whose shapes cannot be broadcast: larger extent, #N/A where an operand has no cell (Excel).
+	void TestMatrixRangeMismatch();
+	/// In-memory arrays and comparisons whose shapes cannot be broadcast: larger extent, #N/A where an operand has no cell.
+	void TestArrayShapeMismatch();
+	/// Moving an evaluation-stack elem (push, PopArgs) hands over its variant / array / closure scope instead of deep-copying it.
+	void TestStackElemMove();
 	void TestLetLeagueTableLiterals();
 	/// Excel LAMBDA (named): define SURFACE=LAMBDA(l;h;l*h) then call SURFACE(3;4); literal args, cell args
 	/// with dependency propagation, and wrong-arity -> #VALUE!.

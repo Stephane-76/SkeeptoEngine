@@ -222,6 +222,15 @@ static tBool FindCellTextMatches(const tString& sCellText, const tString& sSearc
         }
         // Delete m_VectorVolatileCell
         m_VectorVolatileCell.clear();
+
+        // Drop the link to the owner sheet: the allocator clears this slot again when it is reused
+        // (tAllocatorTrack::Alloc), and by then the sheet may have been freed. tSheet::Set() links the
+        // slot to its new sheet right after the allocation.
+        m_Sheet=nullptr;
+
+        // The flag must stay true only while allocators tear cells down. A reused slot is live
+        // again, and tCell::Clear() must then unregister dependents.
+        m_ClearInProgress=false;
 	}
 
     tCellClassContainer*  tColRowCellRange::CellClassContainer() {
@@ -1590,6 +1599,10 @@ static void AssignInsertColRowCss(tWorkBook* sWorkBook, tColRow* sColRow, tForma
     tBool tColRowCellRange::IsDeletedRange(tAllocatorRef sAllocatorRef) {
         return(m_AllocatorRange.IsNullptr(sAllocatorRef));
     }
+
+    tBool tColRowCellRange::IsLiveRange(const tRange* sRange) const {
+        return(m_AllocatorRange.IsAllocated(sRange));
+    }
     
 	void tColRowCellRange::RenumRow(tIndex sRow) {
         tIndex wPosition = sRow;
@@ -1849,6 +1862,7 @@ static void AssignInsertColRowCss(tWorkBook* sWorkBook, tColRow* sColRow, tForma
         wContainerPath.BeginCalculate();
         AddPathVolatile(&wContainerPath,tVolatile::t_Row);
         wContainerPath.EndCalculate();
+        RefreshConditionalFormatKeys();
 	}
         
     void tColRowCellRange::DoInsertRowByRect(tSaveSelectErase* sSaveSelectErase,tRect sRect,const tRect* sRectMoveCells,tBool sPreserveSpanningRanges) {
@@ -2016,6 +2030,7 @@ static void AssignInsertColRowCss(tWorkBook* sWorkBook, tColRow* sColRow, tForma
         wContainerPath.BeginCalculate();
         AddPathVolatile(&wContainerPath,tVolatile::t_Row);
         wContainerPath.EndCalculate();
+        RefreshConditionalFormatKeys();
     }
         
     void tColRowCellRange::DoInsertColByRect(tSaveSelectErase* sSaveSelectErase,tRect sRect,const tRect* sRectMoveCells,tBool sPreserveSpanningRanges) {
@@ -2191,6 +2206,7 @@ static void AssignInsertColRowCss(tWorkBook* sWorkBook, tColRow* sColRow, tForma
         wContainerPath.BeginCalculate();
         AddPathVolatile(&wContainerPath,tVolatile::t_Col);
         wContainerPath.EndCalculate();
+        RefreshConditionalFormatKeys();
     }
         
     void tColRowCellRange::DoDeleteRowByRect(tSaveSelectErase *sSaveSelectErase,tRect sRect,tBool sIsUndoInsert,const tRect* sRectMoveCells) {
@@ -2299,6 +2315,7 @@ static void AssignInsertColRowCss(tWorkBook* sWorkBook, tColRow* sColRow, tForma
             sSaveSelectErase->ApplyColRow();
         }
         sSaveSelectErase->CalculateDo(this,tVolatile::t_Row);
+        RefreshConditionalFormatKeys();
 #ifdef debugcolrow
         cout << sSaveSelectErase->Debug();
 #endif
@@ -2419,6 +2436,7 @@ static void AssignInsertColRowCss(tWorkBook* sWorkBook, tColRow* sColRow, tForma
             sSaveSelectErase->ApplyColRow();
         }
         sSaveSelectErase->CalculateDo(this,tVolatile::t_Col);
+        RefreshConditionalFormatKeys();
 #ifdef debugcolrow
         cout << sSaveSelectErase->Debug();
 #endif
@@ -2616,6 +2634,7 @@ static void AssignInsertColRowCss(tWorkBook* sWorkBook, tColRow* sColRow, tForma
 #endif
         sSaveSelectErase->ApplyColRow();
         sSaveSelectErase->CalculateDo(this, sDoesRow ? tVolatile::t_Row : tVolatile::t_Col);
+        RefreshConditionalFormatKeys();
 
         if (sDoesRow) {
             sSaveSelectErase->ClearAfterDo();
@@ -2791,6 +2810,7 @@ static void AssignInsertColRowCss(tWorkBook* sWorkBook, tColRow* sColRow, tForma
         wContainerPath.BeginCalculate();
         AddPathVolatile(&wContainerPath,tVolatile::t_Col);
         wContainerPath.EndCalculate();
+        RefreshConditionalFormatKeys();
 	}
     
 
@@ -3964,6 +3984,12 @@ static void AssignInsertColRowCss(tWorkBook* sWorkBook, tColRow* sColRow, tForma
         
     tConditionalFormatContainer* tColRowCellRange::ConditionalFormatContainer() {
         return(m_ConditionalFormatContainer);
+    }
+
+    void tColRowCellRange::RefreshConditionalFormatKeys() {
+        if (m_ConditionalFormatContainer != nullptr) {
+            m_ConditionalFormatContainer->RefreshKeys();
+        }
     }
 
     tBool tColRowCellRange::ClearInProgress() {

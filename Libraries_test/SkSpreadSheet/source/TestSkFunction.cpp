@@ -2888,6 +2888,43 @@ void TestSkFunction::TestFunctionSwitchArray() {
     CPPUNIT_ASSERT_EQUAL(6,  m_Api->CellValue("W2").Int());
     CPPUNIT_ASSERT_EQUAL(8,  m_Api->CellValue("X2").Int());
     CPPUNIT_ASSERT_EQUAL(10, m_Api->CellValue("Y2").Int());
+
+    // An array default is broadcast like the results: only the "P" header matches, the two
+    // other columns take the default column AA1:AA2 (col AC=29, AD=30, AE=31).
+    m_Api->UndoCellValue("AA1", 70); m_Api->UndoCellValue("AA2", 80);
+    wOk = m_Api->UndoCellValue("AC1", "=SWITCH(P1:R1, \"P\", S1:S2, AA1:AA2)");
+    CPPUNIT_ASSERT(wOk);
+    CPPUNIT_ASSERT_EQUAL(5,  m_Api->CellValue("AC1").Int());
+    CPPUNIT_ASSERT_EQUAL(70, m_Api->CellValue("AD1").Int());
+    CPPUNIT_ASSERT_EQUAL(70, m_Api->CellValue("AE1").Int());
+    CPPUNIT_ASSERT_EQUAL(6,  m_Api->CellValue("AC2").Int());
+    CPPUNIT_ASSERT_EQUAL(80, m_Api->CellValue("AD2").Int());
+    CPPUNIT_ASSERT_EQUAL(80, m_Api->CellValue("AE2").Int());
+
+    // Shapes that cannot be broadcast together: a 3-row expression with a 2-row result. As in Excel
+    // the output keeps the larger extent (3 rows) and the row the result array does not cover is #N/A.
+    wOk = m_Api->UndoCellValue("AG1", "=SWITCH(C1:C3, \"a\", S1:S2, 0)");
+    CPPUNIT_ASSERT(wOk);
+    CPPUNIT_ASSERT_EQUAL(5, m_Api->CellValue("AG1").Int());   // "a" -> S1
+    CPPUNIT_ASSERT_EQUAL(0, m_Api->CellValue("AG2").Int());   // "b" -> default
+    CPPUNIT_ASSERT(m_Api->CellValue("AG3").IsError());        // row 3 is outside S1:S2
+    CPPUNIT_ASSERT_EQUAL(m_Api->CellValue("AG3").Error().Code(), tTypeError::t_na);
+    CPPUNIT_ASSERT(m_Api->CellValue("AG4").IsNull());
+    // Same for a 2-row default against the 3-row expression.
+    wOk = m_Api->UndoCellValue("AI1", "=SWITCH(C1:C3, \"a\", 1, AA1:AA2)");
+    CPPUNIT_ASSERT(wOk);
+    CPPUNIT_ASSERT_EQUAL(1,  m_Api->CellValue("AI1").Int());  // "a" -> 1
+    CPPUNIT_ASSERT_EQUAL(80, m_Api->CellValue("AI2").Int());  // "b" -> default AA2
+    CPPUNIT_ASSERT(m_Api->CellValue("AI3").IsError());        // row 3 is outside AA1:AA2
+    CPPUNIT_ASSERT_EQUAL(m_Api->CellValue("AI3").Error().Code(), tTypeError::t_na);
+    CPPUNIT_ASSERT(m_Api->CellValue("AI4").IsNull());
+    // And for a 2-row value array: the third row cannot be compared.
+    wOk = m_Api->UndoCellValue("AK1", "=SWITCH(C1:C3, {\"a\";\"x\"}, 1, 0)");
+    CPPUNIT_ASSERT(wOk);
+    CPPUNIT_ASSERT_EQUAL(1, m_Api->CellValue("AK1").Int());   // "a" = "a"
+    CPPUNIT_ASSERT_EQUAL(0, m_Api->CellValue("AK2").Int());   // "b" <> "x" -> default
+    CPPUNIT_ASSERT(m_Api->CellValue("AK3").IsError());        // row 3 is outside the value array
+    CPPUNIT_ASSERT_EQUAL(m_Api->CellValue("AK3").Error().Code(), tTypeError::t_na);
 }
 
 void TestSkFunction::TestFunctionChoose() {

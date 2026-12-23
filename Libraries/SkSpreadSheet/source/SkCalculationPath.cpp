@@ -94,6 +94,8 @@ namespace {
 			case tVariantType::t_class:
 				// Class values are mutable and heterogeneous; pointer identity is enough for convergence guard.
 				return(sA.Class() == sB.Class());
+			case tVariantType::t_array:
+				return(sA == sB);
 		}
 		return(false);
 	}

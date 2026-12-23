@@ -37,6 +37,8 @@ class TestSkFormula : public CPPUNIT_NS::TestFixture {
 	CPPUNIT_TEST(TestFormulaNamedSingleCellInConcat);
 	CPPUNIT_TEST(TestFormulaOffset);
 	CPPUNIT_TEST(TestFormulaIndirect);
+	CPPUNIT_TEST(TestLexerLoneDot);
+	CPPUNIT_TEST(TestLexerUtf8Identifier);
 	CPPUNIT_TEST_SUITE_END();
 private:
 	tApplication* m_Application; // Pointer of static application
@@ -69,6 +71,12 @@ private:
     void TestFormulaNamedSingleCellInConcat();
     void TestFormulaOffset();
     void TestFormulaIndirect();
+    /// A dot that does not start an attribute is a one-character token: the lexer must neither swallow
+    /// the character that follows it nor run past the end of the text.
+    void TestLexerLoneDot();
+    /// An identifier may end with a 2-, 3- or 4-byte UTF-8 character: the lexer must consume the whole
+    /// sequence and stop at the terminator.
+    void TestLexerUtf8Identifier();
 public:
 	void setUp();
 	void tearDown();

@@ -759,6 +759,9 @@ namespace SkSpreadSheet {
         /// @param[in]  sKey tString
         /// @return     tBool///
         tBool RemoveByKey(tString sKey);
+
+        /// @brief Rewrite KeyString from the live range refs after insert/delete.
+        void RefreshKeys();
         
         /// @brief      Remove Conditional Format
         /// @param[in]  sConditionalFormatType tConditionalFormatType

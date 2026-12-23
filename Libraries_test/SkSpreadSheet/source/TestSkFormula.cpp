@@ -4,7 +4,10 @@
 //==============================================================================
 
 #include "../include/TestSkFormula.hpp"
+#include <SkLexerSpreadSheet.hpp>
 #include <cmath>
+#include <initializer_list>
+#include <utility>
 
 #define _printdebug
 // We can send it to the API of a feature
@@ -467,6 +470,119 @@ void TestSkFormula::TestCalculateString() {
     CPPUNIT_ASSERT_MESSAGE("TestFormula REPT value", wCell->Value().String() == "ababab");
 }
 
+
+void TestSkFormula::TestLexerLoneDot() {
+	// Lexes a text and returns its tokens as "kind[lexeme]" items.
+	auto wTokens = [](const tChar* sText) -> tString {
+		tStringStream wStream;
+		tLexer wLexer(sText);
+		tLexerToken wToken = wLexer.next();
+		tInt wGuard = 0;
+		while (!wToken.is_one_of(tKind::End, tKind::Unexpected) && (wGuard < 20)) {
+			wStream << static_cast<tInt>(wToken.Kind()) << "[" << wToken.Lexeme() << "]";
+			wToken = wLexer.next();
+			wGuard++;
+		}
+		return(wStream.str());
+	};
+	auto wExpected = [](std::initializer_list<std::pair<tKind, const tChar*>> sTokens) -> tString {
+		tStringStream wStream;
+		for (const auto& wToken : sTokens) {
+			wStream << static_cast<tInt>(wToken.first) << "[" << wToken.second << "]";
+		}
+		return(wStream.str());
+	};
+
+	// Dot at the end of the text (a sentence typed in a cell). The buffer continues after the terminator,
+	// so a lexer that steps over it shows up as extra tokens instead of reading out of bounds.
+	const tChar wSentence[] = "abc.\0)))\0\0\0\0";
+	CPPUNIT_ASSERT_EQUAL_MESSAGE("dot at end of text",
+		wExpected({{tKind::Identifier, "abc"}, {tKind::Dot, "."}}), wTokens(wSentence));
+
+	// The character after a lone dot is a token of its own.
+	CPPUNIT_ASSERT_EQUAL_MESSAGE("dot then parenthesis",
+		wExpected({{tKind::Identifier, "abc"}, {tKind::Dot, "."}, {tKind::RightParen, ")"}}), wTokens("abc.)"));
+	CPPUNIT_ASSERT_EQUAL_MESSAGE("dot then comma",
+		wExpected({{tKind::Identifier, "abc"}, {tKind::Dot, "."}, {tKind::Comma, ","}, {tKind::Identifier, "d"}}),
+		wTokens("abc.,d"));
+
+	// A dot followed by a name is still an attribute.
+	CPPUNIT_ASSERT_EQUAL_MESSAGE("attribute",
+		wExpected({{tKind::Identifier, "abc"}, {tKind::Attribute, ".def"}}), wTokens("abc.def"));
+}
+
+void TestSkFormula::TestLexerUtf8Identifier() {
+	// Lexes a text and returns its tokens as "kind[lexeme]" items.
+	auto wTokens = [](const tChar* sText) -> tString {
+		tStringStream wStream;
+		tLexer wLexer(sText);
+		tLexerToken wToken = wLexer.next();
+		tInt wGuard = 0;
+		while (!wToken.is_one_of(tKind::End, tKind::Unexpected) && (wGuard < 20)) {
+			wStream << static_cast<tInt>(wToken.Kind()) << "[" << wToken.Lexeme() << "]";
+			wToken = wLexer.next();
+			wGuard++;
+		}
+		return(wStream.str());
+	};
+	auto wExpected = [](std::initializer_list<std::pair<tKind, const tChar*>> sTokens) -> tString {
+		tStringStream wStream;
+		for (const auto& wToken : sTokens) {
+			wStream << static_cast<tInt>(wToken.first) << "[" << wToken.second << "]";
+		}
+		return(wStream.str());
+	};
+
+	// The buffer continues after the terminator, so a lexer that steps over it shows up as extra tokens.
+	const tChar wEmojiEnd[] = "abc\xF0\x9F\x98\x80\0)))";
+	CPPUNIT_ASSERT_EQUAL_MESSAGE("4-byte UTF-8 at end of identifier",
+		wExpected({{tKind::Identifier, "abc\xF0\x9F\x98\x80"}}), wTokens(wEmojiEnd));
+
+	const tChar wEmojiAlone[] = "\xF0\x9F\x98\x80\0)))";
+	CPPUNIT_ASSERT_EQUAL_MESSAGE("4-byte UTF-8 identifier",
+		wExpected({{tKind::Identifier, "\xF0\x9F\x98\x80"}}), wTokens(wEmojiAlone));
+
+	const tChar wTwoByteEnd[] = "caf\xC3\xA9\0)))";
+	CPPUNIT_ASSERT_EQUAL_MESSAGE("2-byte UTF-8 at end of identifier",
+		wExpected({{tKind::Identifier, "caf\xC3\xA9"}}), wTokens(wTwoByteEnd));
+
+	const tChar wThreeByteEnd[] = "a\xE2\x82\xAC\0)))";
+	CPPUNIT_ASSERT_EQUAL_MESSAGE("3-byte UTF-8 at end of identifier",
+		wExpected({{tKind::Identifier, "a\xE2\x82\xAC"}}), wTokens(wThreeByteEnd));
+
+	// The character after a complete UTF-8 identifier is a token of its own.
+	CPPUNIT_ASSERT_EQUAL_MESSAGE("4-byte UTF-8 then parenthesis",
+		wExpected({{tKind::Identifier, "abc\xF0\x9F\x98\x80"}, {tKind::LeftParen, "("}}),
+		wTokens("abc\xF0\x9F\x98\x80("));
+	CPPUNIT_ASSERT_EQUAL_MESSAGE("attribute with 4-byte UTF-8",
+		wExpected({{tKind::Identifier, "abc"}, {tKind::Attribute, ".\xF0\x9F\x98\x80"}}),
+		wTokens("abc.\xF0\x9F\x98\x80"));
+
+	// Exact-size heap copies: AddressSanitizer then sees a read past the terminator.
+	const tChar* wHeapTexts[] = {
+		"abc\xF0\x9F\x98\x80",
+		"\xF0\x9F\x98\x80",
+		"caf\xC3\xA9",
+		"a\xE2\x82\xAC",
+		"abc.\xF0\x9F\x98\x80"
+	};
+	for (const tChar* wText : wHeapTexts) {
+		const tSize wLen = tString(wText).size();
+		tChar* wCopy = new tChar[wLen + 1];
+		for (tSize wIndex = 0; wIndex <= wLen; ++wIndex) {
+			wCopy[wIndex] = wText[wIndex];
+		}
+		tLexer wLexer(wCopy);
+		tLexerToken wToken = wLexer.next();
+		tInt wGuard = 0;
+		while (!wToken.is_one_of(tKind::End, tKind::Unexpected) && (wGuard < 20)) {
+			wToken = wLexer.next();
+			wGuard++;
+		}
+		CPPUNIT_ASSERT_MESSAGE("heap UTF-8 lex ends", wToken.is(tKind::End));
+		delete[] wCopy;
+	}
+}
 
 void TestSkFormula::TestFunctionLogical() {
 	tCell* wCellA1 = m_Api->EnsureCell(1, 1);

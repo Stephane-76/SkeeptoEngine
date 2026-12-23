@@ -59,9 +59,9 @@ namespace SkSpreadSheet {
         /// @brief		Materialize a stack elem into an in-memory array.
         ///             t_Array is copied; t_Range is read cell-by-cell; scalar becomes 1x1.
         /// @param[in]  sArg tStackElem
-        /// @param[out] sOut tArrayValue
+        /// @param[out] sOut tVariantArray
         /// @return		true if materialized
-        static tBool StackElemToArray(const tStackElem& sArg, tArrayValue& sOut);
+        static tBool StackElemToArray(const tStackElem& sArg, tVariantArray& sOut);
 
 		/// @brief		Constructor SkFunction.
 		tFunction();

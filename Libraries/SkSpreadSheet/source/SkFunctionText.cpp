@@ -994,16 +994,16 @@ tStackElem tFunctionArrayToText::Call(tStackElems* sStackElems, tShort sNbArg) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
         }
     }
-    tArrayValue wArr;
+    tVariantArray wArr;
     if (!StackElemToArray(wArgs[0], wArr) || wArr.Count() <= 0) {
         return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
     }
     const tBool wStrict = (wFormat == 1);
     tString wOut;
     if (wStrict) wOut += '{';
-    for (tIndex r = 0; r < wArr.m_Rows; ++r) {
+    for (tIndex r = 0; r < wArr.Rows(); ++r) {
         if (r > 0) wOut += wStrict ? ";" : "; ";
-        for (tIndex c = 0; c < wArr.m_Cols; ++c) {
+        for (tIndex c = 0; c < wArr.Cols(); ++c) {
             if (c > 0) wOut += wStrict ? "," : ", ";
             const tVariant& wV = wArr.At(r, c);
             if (wV.IsError()) return(tStackElem(wV));
@@ -1157,10 +1157,10 @@ tStackElem tFunctionTextJoin::Call(tStackElems* sStackElems, tShort sNbArg) {
                 }
             }
         } else if (wArg.Type() == tStackType::t_Array) {
-            tArrayValue* wArray = wArg.Array();
+            tVariantArray* wArray = wArg.Array();
             if (wArray != nullptr) {
-                for (tIndex wRow = 0; wRow < wArray->m_Rows; ++wRow) {
-                    for (tIndex wCol = 0; wCol < wArray->m_Cols; ++wCol) {
+                for (tIndex wRow = 0; wRow < wArray->Rows(); ++wRow) {
+                    for (tIndex wCol = 0; wCol < wArray->Cols(); ++wCol) {
                         const tVariant& wValue = wArray->At(wRow, wCol);
                         if (wValue.IsError()) return(tStackElem(tVariant(wValue)));
                         if (!wAppend(wValue)) return(tStackElem(tVariant(wValue)));
@@ -1600,7 +1600,7 @@ tStackElem tFunctionTextSplit::Call(tStackElems* sStackElems, tShort sNbArg) {
         if (wMaxCols < 1) {
             wMaxCols = 1;
         }
-        tArrayValue* wArray = new tArrayValue(static_cast<tIndex>(wGrid.size()), static_cast<tIndex>(wMaxCols));
+        tVariantArray* wArray = new tVariantArray(static_cast<tIndex>(wGrid.size()), static_cast<tIndex>(wMaxCols));
         for (tSize r = 0; r < wGrid.size(); ++r) {
             for (tSize c = 0; c < wMaxCols; ++c) {
                 if (c < wGrid[r].size()) {
@@ -1616,7 +1616,7 @@ tStackElem tFunctionTextSplit::Call(tStackElems* sStackElems, tShort sNbArg) {
     // Column-only split -> single row
     std::vector<tString> wCols;
     TextSplitByDelim(wText, wColDelim, wIgnoreEmpty, wCols);
-    tArrayValue* wArray = new tArrayValue(1, static_cast<tIndex>(wCols.size()));
+    tVariantArray* wArray = new tVariantArray(1, static_cast<tIndex>(wCols.size()));
     for (tSize c = 0; c < wCols.size(); ++c) {
         wArray->At(0, static_cast<tIndex>(c)) = tVariant(wCols[c]);
     }

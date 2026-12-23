@@ -1969,12 +1969,18 @@ void TestSkExcel::tearDown() {
         tApplication::Instance()->ClearUndoRedo();
         ClearAllWorkBooksForFormatTeardown();
     }
+    // ~tApi destroys the spreadsheet container (DoneSpreadSheet): wContainer is dangling after the
+    // delete below. The container needs its format api until then (workbooks release their formats
+    // while they are cleared), so the link is only dropped by hand when no tApi is deleted.
+    const tBool wContainerAlive = (m_Api == nullptr);
     if (m_Api != nullptr) {
         delete(m_Api);
         m_Api = nullptr;
     }
     if (m_FormatApi != nullptr) {
-        wContainer->FormatApi(nullptr);
+        if (wContainerAlive) {
+            wContainer->FormatApi(nullptr);
+        }
         delete(m_FormatApi);
         m_FormatApi = nullptr;
     }

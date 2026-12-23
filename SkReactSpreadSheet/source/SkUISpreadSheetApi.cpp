@@ -1082,6 +1082,10 @@ void tUISpreadSheet::_OnCellChange(tCell* sCell,tVariant& sValue) {
         if (!SetSheet(sSheet)) return(false);
         tVariant wVariant;
         wVariant.Parse(sValue);
+        // Arrays are not typed by hand: they are written through UndoCellAttribute.
+        if (wVariant.IsArray()) {
+            return(false);
+        }
     
 #ifdef DebugInterface
         cout << "Value -->" << wVariant << endl;

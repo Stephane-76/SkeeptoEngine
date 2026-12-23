@@ -585,6 +585,14 @@ namespace SkRoot {
                     }
                     break;
                 }
+                case tVariantType::t_array: {
+                    if (wVariant.Array() != nullptr) {
+                        wVariant.Array()->Json(sWriter);
+                    } else {
+                        sWriter->Null();
+                    }
+                    break;
+                }
             }
         }
         sWriter->EndArray();

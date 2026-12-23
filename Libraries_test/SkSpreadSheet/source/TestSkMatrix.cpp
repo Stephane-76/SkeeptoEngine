@@ -10,9 +10,17 @@
 #include <SkFormula.hpp>
 #include <SkCell.hpp>
 #include <SkLexerSpreadSheet.hpp>
+#include <SkFunctionSpreadSheet.hpp>
+#include <SkStackElem.hpp>
+#include <SkRange.hpp>
+#include <SkMatrix.hpp>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
+#include <limits>
+#include <map>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -1831,6 +1839,654 @@ void TestSkMatrix::TestCountSumIfsArray() {
 	CPPUNIT_ASSERT_MESSAGE("SUMIF year 2024", VariantNumericEq(m_Api->CellValue(1, 42), 30.0));
 	CPPUNIT_ASSERT_MESSAGE("SUMIF year 2025", VariantNumericEq(m_Api->CellValue(2, 42), 120.0));
 	CPPUNIT_ASSERT_MESSAGE("SUMIF year 2026", VariantNumericEq(m_Api->CellValue(3, 42), 60.0));
+}
+
+namespace {
+// Shared data for the *IF(S) criterion tests: teams P1:P6, values Q1:Q6, played flags R1:R6.
+//   P: X Y X Z Y X     Q: 1 2 3 4 5 6     R: 1 1 1 1 0 1
+static void FillIfsCriterionData(tApi* sApi) {
+	sApi->UndoCellValue("P1", "X"); sApi->UndoCellValue("Q1", "=1"); sApi->UndoCellValue("R1", "=1");
+	sApi->UndoCellValue("P2", "Y"); sApi->UndoCellValue("Q2", "=2"); sApi->UndoCellValue("R2", "=1");
+	sApi->UndoCellValue("P3", "X"); sApi->UndoCellValue("Q3", "=3"); sApi->UndoCellValue("R3", "=1");
+	sApi->UndoCellValue("P4", "Z"); sApi->UndoCellValue("Q4", "=4"); sApi->UndoCellValue("R4", "=1");
+	sApi->UndoCellValue("P5", "Y"); sApi->UndoCellValue("Q5", "=5"); sApi->UndoCellValue("R5", "=0");
+	sApi->UndoCellValue("P6", "X"); sApi->UndoCellValue("Q6", "=6"); sApi->UndoCellValue("R6", "=1");
+}
+
+// Column where the formulas under test are entered (AD); every formula gets its own free block of rows.
+static const tInt kIfsFormulaCol = 30;
+
+// Expected value meaning "this result cell must be #N/A" in AssertIfsSpill.
+static const tDouble kIfsNA = std::numeric_limits<tDouble>::quiet_NaN();
+
+// Enters sFormula at (sRow, kIfsFormulaCol) and checks that it spills exactly sRows x sCols with the
+// row-major numbers of sExpected (kIfsNA = #N/A): the cells right of and below the block must stay empty.
+static void AssertIfsSpill(tApi* sApi, tInt sRow, const tString& sFormula, tInt sRows, tInt sCols,
+                           const std::vector<tDouble>& sExpected) {
+	CPPUNIT_ASSERT_MESSAGE("expected size " + sFormula, sExpected.size() == static_cast<tSize>(sRows * sCols));
+	CPPUNIT_ASSERT_MESSAGE("compile " + sFormula, sApi->UndoCellValue(sRow, kIfsFormulaCol, sFormula));
+	for (tInt wRow = 0; wRow < sRows; ++wRow) {
+		for (tInt wCol = 0; wCol < sCols; ++wCol) {
+			tStringStream wMessage;
+			wMessage << sFormula << " [" << wRow << "," << wCol << "]";
+			const tVariant wValue = sApi->CellValue(sRow + wRow, kIfsFormulaCol + wCol);
+			const tDouble wExpected = sExpected[static_cast<tSize>(wRow * sCols + wCol)];
+			if (std::isnan(wExpected)) {
+				CPPUNIT_ASSERT_MESSAGE(wMessage.str() + " #N/A",
+					wValue.IsError() && wValue.Error().Code() == tTypeError::t_na);
+			} else {
+				CPPUNIT_ASSERT_MESSAGE(wMessage.str(), VariantNumericEq(wValue, wExpected));
+			}
+		}
+	}
+	for (tInt wRow = 0; wRow < sRows; ++wRow) {
+		CPPUNIT_ASSERT_MESSAGE("nothing right of " + sFormula,
+			sApi->CellValue(sRow + wRow, kIfsFormulaCol + sCols).Type() == tVariantType::t_null);
+	}
+	for (tInt wCol = 0; wCol < sCols; ++wCol) {
+		CPPUNIT_ASSERT_MESSAGE("nothing below " + sFormula,
+			sApi->CellValue(sRow + sRows, kIfsFormulaCol + wCol).Type() == tVariantType::t_null);
+	}
+}
+
+// Enters sFormula at (sRow, kIfsFormulaCol) and checks that it yields the single error sCode (no spill).
+static void AssertIfsError(tApi* sApi, tInt sRow, const tString& sFormula, tTypeError sCode) {
+	CPPUNIT_ASSERT_MESSAGE("compile " + sFormula, sApi->UndoCellValue(sRow, kIfsFormulaCol, sFormula));
+	const tVariant wValue = sApi->CellValue(sRow, kIfsFormulaCol);
+	CPPUNIT_ASSERT_MESSAGE("is error " + sFormula, wValue.IsError());
+	CPPUNIT_ASSERT_MESSAGE("error code " + sFormula, wValue.Error().Code() == sCode);
+	CPPUNIT_ASSERT_MESSAGE("nothing right of " + sFormula,
+		sApi->CellValue(sRow, kIfsFormulaCol + 1).Type() == tVariantType::t_null);
+	CPPUNIT_ASSERT_MESSAGE("nothing below " + sFormula,
+		sApi->CellValue(sRow + 1, kIfsFormulaCol).Type() == tVariantType::t_null);
+}
+} // namespace
+
+void TestSkMatrix::TestCountSumIfsCriterionOperators() {
+	// Array criteria that are neither all "equal to a number" nor all exact text: SUMIF / COUNTIF cannot use
+	// their frequency-map shortcut and must evaluate every criterion element against the whole range.
+	FillIfsCriterionData(m_Api);
+	m_Api->UndoCellValue("T1", ">2");
+	m_Api->UndoCellValue("T2", "<=2");
+	tInt wRow = 10;
+
+	// Comparison operators held in a plain multi-cell range (not a spill reference).
+	AssertIfsSpill(m_Api, wRow, "=COUNTIF(Q1:Q6;T1:T2)", 2, 1, { 4, 2 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=SUMIF(Q1:Q6;T1:T2)", 2, 1, { 18, 3 }); wRow += 6;
+	// Same criteria as a literal column.
+	AssertIfsSpill(m_Api, wRow, "=SUMIF(Q1:Q6;{\">2\";\"<=2\"})", 2, 1, { 18, 3 }); wRow += 6;
+	// Operators in a literal row: the result spills along the row.
+	AssertIfsSpill(m_Api, wRow, "=COUNTIF(Q1:Q6;{\">1\",\">3\",\">5\"})", 1, 3, { 5, 3, 1 }); wRow += 6;
+	// Exact text mixed with a negation.
+	AssertIfsSpill(m_Api, wRow, "=COUNTIF(P1:P6;{\"X\";\"<>X\"})", 2, 1, { 3, 3 }); wRow += 6;
+	// Wildcard mixed with a negation, with a separate sum range: "?" -> every team (21), "<>X" -> Y,Z,Y (11).
+	AssertIfsSpill(m_Api, wRow, "=SUMIF(P1:P6;{\"?\";\"<>X\"};Q1:Q6)", 2, 1, { 21, 11 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=COUNTIF(P1:P6;{\"?\";\"<>X\"})", 2, 1, { 6, 3 }); wRow += 6;
+	// The same operator criteria through the multi-criteria functions.
+	AssertIfsSpill(m_Api, wRow, "=COUNTIFS(Q1:Q6;T1:T2)", 2, 1, { 4, 2 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=SUMIFS(Q1:Q6;Q1:Q6;T1:T2)", 2, 1, { 18, 3 }); wRow += 6;
+}
+
+void TestSkMatrix::TestCountSumIfsCriterionShapes() {
+	FillIfsCriterionData(m_Api);
+	m_Api->UndoCellValue("U1", "X"); m_Api->UndoCellValue("U2", "Y"); m_Api->UndoCellValue("U3", "Z");
+	m_Api->UndoCellValue("V1", "=1"); m_Api->UndoCellValue("V2", "=0"); m_Api->UndoCellValue("V3", "=1");
+	tInt wRow = 10;
+
+	// Row criterion (1xN): one aggregate per column.
+	AssertIfsSpill(m_Api, wRow, "=COUNTIF(P1:P6;{\"X\",\"Y\",\"Z\"})", 1, 3, { 3, 2, 1 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=SUMIF(P1:P6;{\"X\",\"Y\",\"Z\"};Q1:Q6)", 1, 3, { 10, 7, 4 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=SUMIFS(Q1:Q6;P1:P6;TRANSPOSE(UNIQUE(P1:P6)))", 1, 3, { 10, 7, 4 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=COUNTIF(Q1:Q6;{1,2,7})", 1, 3, { 1, 1, 0 }); wRow += 6;
+
+	// Plain multi-cell range criterion (column): same as the array form.
+	AssertIfsSpill(m_Api, wRow, "=COUNTIF(P1:P6;U1:U3)", 3, 1, { 3, 2, 1 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=SUMIF(P1:P6;U1:U3;Q1:Q6)", 3, 1, { 10, 7, 4 }); wRow += 6;
+
+	// 2D criterion: the result takes the criterion shape ("W" matches nothing).
+	AssertIfsSpill(m_Api, wRow, "=COUNTIF(P1:P6;{\"X\",\"Y\";\"Z\",\"W\"})", 2, 2, { 3, 2, 1, 0 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=SUMIF(P1:P6;{\"X\",\"Y\";\"Z\",\"W\"};Q1:Q6)", 2, 2, { 10, 7, 4, 0 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=COUNTIFS(P1:P6;{\"X\",\"Y\";\"Z\",\"W\"})", 2, 2, { 3, 2, 1, 0 }); wRow += 6;
+
+	// Column criterion x row criterion: broadcast to 3x2 (rows = team, columns = played 1 / 0).
+	AssertIfsSpill(m_Api, wRow, "=COUNTIFS(P1:P6;{\"X\";\"Y\";\"Z\"};R1:R6;{1,0})", 3, 2,
+		{ 3, 0, 1, 1, 1, 0 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=SUMIFS(Q1:Q6;P1:P6;{\"X\";\"Y\";\"Z\"};R1:R6;{1,0})", 3, 2,
+		{ 10, 0, 2, 5, 4, 0 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=MAXIFS(Q1:Q6;P1:P6;{\"X\";\"Y\";\"Z\"};R1:R6;{1,0})", 3, 2,
+		{ 6, 0, 2, 5, 4, 0 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=MINIFS(Q1:Q6;P1:P6;{\"X\";\"Y\";\"Z\"};R1:R6;{1,0})", 3, 2,
+		{ 1, 0, 2, 5, 4, 0 }); wRow += 6;
+
+	// Two criteria of the same shape are paired element by element: (X,1) (Y,0) (Z,1).
+	AssertIfsSpill(m_Api, wRow, "=COUNTIFS(P1:P6;{\"X\";\"Y\";\"Z\"};R1:R6;{1;0;1})", 3, 1, { 3, 1, 1 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=COUNTIFS(P1:P6;U1:U3;R1:R6;V1:V3)", 3, 1, { 3, 1, 1 }); wRow += 6;
+
+	// Array criterion broadcast against a scalar one, whatever the order of the pairs.
+	AssertIfsSpill(m_Api, wRow, "=SUMIFS(Q1:Q6;P1:P6;UNIQUE(P1:P6);R1:R6;1)", 3, 1, { 10, 2, 4 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=MAXIFS(Q1:Q6;P1:P6;UNIQUE(P1:P6);R1:R6;1)", 3, 1, { 6, 2, 4 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=MINIFS(Q1:Q6;P1:P6;UNIQUE(P1:P6);R1:R6;1)", 3, 1, { 1, 2, 4 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=SUMIFS(Q1:Q6;R1:R6;1;P1:P6;UNIQUE(P1:P6))", 3, 1, { 10, 2, 4 }); wRow += 6;
+
+	// Shapes that cannot be broadcast together (3 vs 2 rows, 3 vs 2 columns): as in Excel the result takes the
+	// larger extent, the pairs (X,1) (Y,0) are computed and the cell no criterion pair covers is #N/A.
+	AssertIfsSpill(m_Api, wRow, "=COUNTIFS(P1:P6;{\"X\";\"Y\";\"Z\"};R1:R6;{1;0})", 3, 1, { 3, 1, kIfsNA }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=COUNTIFS(P1:P6;{\"X\",\"Y\",\"Z\"};R1:R6;{1,0})", 1, 3, { 3, 1, kIfsNA }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=SUMIFS(Q1:Q6;P1:P6;{\"X\";\"Y\";\"Z\"};R1:R6;{1;0})", 3, 1, { 10, 5, kIfsNA }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=MAXIFS(Q1:Q6;P1:P6;{\"X\";\"Y\";\"Z\"};R1:R6;{1;0})", 3, 1, { 6, 5, kIfsNA }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=MINIFS(Q1:Q6;P1:P6;{\"X\";\"Y\";\"Z\"};R1:R6;{1;0})", 3, 1, { 1, 5, kIfsNA }); wRow += 6;
+	// Shorter criterion first: same extent.
+	AssertIfsSpill(m_Api, wRow, "=COUNTIFS(R1:R6;{1;0};P1:P6;{\"X\";\"Y\";\"Z\"})", 3, 1, { 3, 1, kIfsNA }); wRow += 6;
+	// Columns broadcast (1 against 2), rows mismatched (3 against 2): the whole third row is #N/A.
+	AssertIfsSpill(m_Api, wRow, "=COUNTIFS(P1:P6;{\"X\";\"Y\";\"Z\"};R1:R6;{1,0;1,0})", 3, 2,
+		{ 3, 0, 1, 1, kIfsNA, kIfsNA }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=SUMIFS(Q1:Q6;P1:P6;{\"X\";\"Y\";\"Z\"};R1:R6;{1,0;1,0})", 3, 2,
+		{ 10, 0, 2, 5, kIfsNA, kIfsNA }); wRow += 6;
+}
+
+void TestSkMatrix::TestCountSumIfsCriterionScalars() {
+	// Criteria that must stay a single value: the function returns one result and does not spill.
+	FillIfsCriterionData(m_Api);
+	m_Api->UndoCellValue("U1", "X"); m_Api->UndoCellValue("U2", "Y"); m_Api->UndoCellValue("U3", "Z");
+	m_Api->UndoCellValue("W1", "=3");
+	tInt wRow = 10;
+
+	// Cell reference.
+	AssertIfsSpill(m_Api, wRow, "=SUMIF(P1:P6;U1;Q1:Q6)", 1, 1, { 10 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=SUMIFS(Q1:Q6;P1:P6;U1)", 1, 1, { 10 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=MAXIFS(Q1:Q6;P1:P6;U1)", 1, 1, { 6 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=MINIFS(Q1:Q6;P1:P6;U1)", 1, 1, { 1 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=COUNTIFS(P1:P6;U1;Q1:Q6;W1)", 1, 1, { 1 }); wRow += 6;
+
+	// Range reduced to one cell.
+	AssertIfsSpill(m_Api, wRow, "=COUNTIF(P1:P6;U1:U1)", 1, 1, { 3 }); wRow += 6;
+
+	// Whole column: the engine takes the first cell of the column (U1), it does not spill a million rows.
+	// (Excel would intersect with the formula row instead; this pins the current engine behavior.)
+	AssertIfsSpill(m_Api, wRow, "=COUNTIF(P1:P6;U:U)", 1, 1, { 3 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=COUNTIFS(P1:P6;U:U)", 1, 1, { 3 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=SUMIF(P1:P6;U:U;Q1:Q6)", 1, 1, { 10 }); wRow += 6;
+
+	// One-element array.
+	AssertIfsSpill(m_Api, wRow, "=COUNTIF(P1:P6;{\"X\"})", 1, 1, { 3 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=COUNTIFS(P1:P6;{\"X\"})", 1, 1, { 3 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=SUMIF(P1:P6;{\"X\"};Q1:Q6)", 1, 1, { 10 }); wRow += 6;
+
+	// A criterion that is not a value (a lambda) is rejected.
+	AssertIfsError(m_Api, wRow, "=COUNTIF(P1:P6;LAMBDA(x;x))", tTypeError::t_arg); wRow += 6;
+	AssertIfsError(m_Api, wRow, "=SUMIFS(Q1:Q6;P1:P6;LAMBDA(x;x))", tTypeError::t_arg); wRow += 6;
+}
+
+void TestSkMatrix::TestCountSumIfsWildcardStar() {
+	// '*' matches any run of characters, including none: "X*" must also match the exact text "X".
+	FillIfsCriterionData(m_Api);
+	m_Api->UndoCellValue("S1", "X"); m_Api->UndoCellValue("S2", "X*"); m_Api->UndoCellValue("S3", "XY");
+	tInt wRow = 10;
+
+	// Trailing star against cells that hold exactly the prefix (teams X,Y,X,Z,Y,X).
+	AssertIfsSpill(m_Api, wRow, "=COUNTIF(P1:P6;\"X*\")", 1, 1, { 3 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=SUMIF(P1:P6;\"X*\";Q1:Q6)", 1, 1, { 10 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=COUNTIFS(P1:P6;\"X*\")", 1, 1, { 3 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=SUMIFS(Q1:Q6;P1:P6;\"X*\")", 1, 1, { 10 }); wRow += 6;
+	// Several stars, and stars on both sides.
+	AssertIfsSpill(m_Api, wRow, "=COUNTIF(P1:P6;\"X**\")", 1, 1, { 3 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=COUNTIF(P1:P6;\"*X*\")", 1, 1, { 3 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=COUNTIF(P1:P6;\"?*\")", 1, 1, { 6 }); wRow += 6;
+	// '?' still needs one character.
+	AssertIfsSpill(m_Api, wRow, "=COUNTIF(P1:P6;\"X?\")", 1, 1, { 0 }); wRow += 6;
+
+	// S1:S3 = X, X*, XY : the star matches all three, an escaped star (~*) only the literal "X*".
+	AssertIfsSpill(m_Api, wRow, "=COUNTIF(S1:S3;\"X*\")", 1, 1, { 3 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=COUNTIF(S1:S3;\"X~*\")", 1, 1, { 1 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=COUNTIF(S1:S3;\"X~**\")", 1, 1, { 1 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=COUNTIF(S1:S3;\"X?\")", 1, 1, { 2 }); wRow += 6;
+
+	// Same rule inside an array criterion.
+	AssertIfsSpill(m_Api, wRow, "=COUNTIF(P1:P6;{\"X*\";\"?\"})", 2, 1, { 3, 6 }); wRow += 6;
+	AssertIfsSpill(m_Api, wRow, "=SUMIF(P1:P6;{\"X*\";\"Y*\"};Q1:Q6)", 2, 1, { 10, 7 }); wRow += 6;
+}
+
+void TestSkMatrix::TestCountSumIfsCriterionInvalid() {
+	// Criterion stack elements that carry no usable value (null cell, null or empty array, null range).
+	// They are built by hand and passed straight to the functions, in formula order.
+	FillIfsCriterionData(m_Api);
+	tRange* wTeams = m_Api->EnsureRange(1, 16, 6, 16);   // P1:P6
+	tRange* wValues = m_Api->EnsureRange(1, 17, 6, 17);  // Q1:Q6
+	tRange* wPlayed = m_Api->EnsureRange(1, 18, 6, 18);  // R1:R6
+	CPPUNIT_ASSERT_MESSAGE("ranges", (wTeams != nullptr) && (wValues != nullptr) && (wPlayed != nullptr));
+
+	struct tBadCriterion { tString m_Title; tStackElem m_Elem; tString m_Message; };
+	const std::vector<tBadCriterion> wBadCriteria = {
+		{ "null cell", tStackElem(static_cast<tCell*>(nullptr)), "Invalid criteria cell" },
+		{ "null array", tStackElem(static_cast<tVariantArray*>(nullptr)), "Invalid criteria array" },
+		{ "empty array", tStackElem(new tVariantArray()), "Invalid criteria array" },
+		{ "null range", tStackElem(static_cast<tRange*>(nullptr)), "Invalid criteria range" },
+	};
+
+	// Calls sFunction with sArgs and checks that it returns the #ARG! error sMessage.
+	auto wCheck = [](const tString& sTitle, tFunction& sFunction, const std::vector<tStackElem>& sArgs,
+	                 const tString& sMessage) {
+		tStackElems wStack;
+		for (const tStackElem& wArg : sArgs) {
+			wStack.push(wArg);
+		}
+		tStackElem wResult = sFunction.Call(&wStack, static_cast<tShort>(sArgs.size()));
+		CPPUNIT_ASSERT_MESSAGE(sTitle + " consumed its arguments", wStack.empty());
+		CPPUNIT_ASSERT_MESSAGE(sTitle + " returns a value", wResult.Type() == tStackType::t_Variant);
+		tVariant wValue = wResult.Variant();
+		CPPUNIT_ASSERT_MESSAGE(sTitle + " is an error", wValue.IsError());
+		CPPUNIT_ASSERT_MESSAGE(sTitle + " error code", wValue.Error().Code() == tTypeError::t_arg);
+		CPPUNIT_ASSERT_MESSAGE(sTitle + " error message", wValue.Error().String() == sMessage);
+	};
+
+	tFunctionCountIf wCountIf;
+	tFunctionSumIf wSumIf;
+	tFunctionCountIfs wCountIfs;
+	tFunctionAggIfs wSumIfs(tAggIfsKind::Sum);
+	tFunctionAggIfs wMaxIfs(tAggIfsKind::Max);
+	tFunctionAggIfs wMinIfs(tAggIfsKind::Min);
+	for (const tBadCriterion& wBad : wBadCriteria) {
+		const tStackElem& wCrit = wBad.m_Elem;
+		wCheck("COUNTIF " + wBad.m_Title, wCountIf, { tStackElem(wTeams), wCrit }, wBad.m_Message);
+		wCheck("SUMIF " + wBad.m_Title, wSumIf, { tStackElem(wValues), wCrit }, wBad.m_Message);
+		wCheck("SUMIF sum range " + wBad.m_Title, wSumIf,
+			{ tStackElem(wTeams), wCrit, tStackElem(wValues) }, wBad.m_Message);
+		wCheck("COUNTIFS " + wBad.m_Title, wCountIfs, { tStackElem(wTeams), wCrit }, wBad.m_Message);
+		// The bad criterion is rejected even when another pair is valid, whatever its position.
+		wCheck("COUNTIFS first pair " + wBad.m_Title, wCountIfs,
+			{ tStackElem(wTeams), wCrit, tStackElem(wPlayed), tStackElem(tVariant(1)) }, wBad.m_Message);
+		wCheck("COUNTIFS second pair " + wBad.m_Title, wCountIfs,
+			{ tStackElem(wPlayed), tStackElem(tVariant(1)), tStackElem(wTeams), wCrit }, wBad.m_Message);
+		wCheck("SUMIFS " + wBad.m_Title, wSumIfs, { tStackElem(wValues), tStackElem(wTeams), wCrit }, wBad.m_Message);
+		wCheck("MAXIFS " + wBad.m_Title, wMaxIfs, { tStackElem(wValues), tStackElem(wTeams), wCrit }, wBad.m_Message);
+		wCheck("MINIFS " + wBad.m_Title, wMinIfs, { tStackElem(wValues), tStackElem(wTeams), wCrit }, wBad.m_Message);
+	}
+
+	// Same calls with a valid criterion, to prove the hand-built arguments are in the right order.
+	{
+		tStackElems wStack;
+		wStack.push(tStackElem(wValues));
+		wStack.push(tStackElem(wTeams));
+		wStack.push(tStackElem(tVariant(tString("X"))));
+		tStackElem wResult = wSumIfs.Call(&wStack, 3);
+		CPPUNIT_ASSERT_MESSAGE("SUMIFS valid criterion", VariantNumericEq(wResult.Variant(), 10.0));
+	}
+}
+
+void TestSkMatrix::TestMatrixRangeBroadcast() {
+	// Two multi-cell ranges of different shapes: a 3x1 column and a 1x2 row broadcast to 3x2.
+	m_Api->UndoCellValue("A1", "=1"); m_Api->UndoCellValue("A2", "=2"); m_Api->UndoCellValue("A3", "=3");
+	m_Api->UndoCellValue("C1", "=10"); m_Api->UndoCellValue("D1", "=20");
+
+	CPPUNIT_ASSERT_MESSAGE("compile column + row", m_Api->UndoCellValue("F1", "=A1:A3+C1:D1"));
+	CPPUNIT_ASSERT_MESSAGE("column + row F1", VariantNumericEq(m_Api->CellValue(1, 6), 11.0));
+	CPPUNIT_ASSERT_MESSAGE("column + row G1", VariantNumericEq(m_Api->CellValue(1, 7), 21.0));
+	CPPUNIT_ASSERT_MESSAGE("column + row F2", VariantNumericEq(m_Api->CellValue(2, 6), 12.0));
+	CPPUNIT_ASSERT_MESSAGE("column + row G2", VariantNumericEq(m_Api->CellValue(2, 7), 22.0));
+	CPPUNIT_ASSERT_MESSAGE("column + row F3", VariantNumericEq(m_Api->CellValue(3, 6), 13.0));
+	CPPUNIT_ASSERT_MESSAGE("column + row G3", VariantNumericEq(m_Api->CellValue(3, 7), 23.0));
+	CPPUNIT_ASSERT_MESSAGE("column + row nothing right", m_Api->CellValue(1, 8).Type() == tVariantType::t_null);
+	CPPUNIT_ASSERT_MESSAGE("column + row nothing below", m_Api->CellValue(4, 6).Type() == tVariantType::t_null);
+
+	// Row first: same shape, the operands are not swapped.
+	CPPUNIT_ASSERT_MESSAGE("compile row - column", m_Api->UndoCellValue("F6", "=C1:D1-A1:A3"));
+	CPPUNIT_ASSERT_MESSAGE("row - column F6", VariantNumericEq(m_Api->CellValue(6, 6), 9.0));
+	CPPUNIT_ASSERT_MESSAGE("row - column G6", VariantNumericEq(m_Api->CellValue(6, 7), 19.0));
+	CPPUNIT_ASSERT_MESSAGE("row - column F8", VariantNumericEq(m_Api->CellValue(8, 6), 7.0));
+	CPPUNIT_ASSERT_MESSAGE("row - column G8", VariantNumericEq(m_Api->CellValue(8, 7), 17.0));
+
+	// The shape rule itself: on each dimension a size of 1 repeats, equal sizes are kept.
+	tIndex wHeight = 0;
+	tIndex wWidth = 0;
+	CPPUNIT_ASSERT_MESSAGE("shape column x row", tMatrix::ResultSize(3, 1, 1, 2, wHeight, wWidth));
+	CPPUNIT_ASSERT_MESSAGE("shape column x row size", (wHeight == 3) && (wWidth == 2));
+	CPPUNIT_ASSERT_MESSAGE("shape same", tMatrix::ResultSize(2, 2, 2, 2, wHeight, wWidth));
+	CPPUNIT_ASSERT_MESSAGE("shape same size", (wHeight == 2) && (wWidth == 2));
+	CPPUNIT_ASSERT_MESSAGE("shape cell x block", tMatrix::ResultSize(1, 1, 4, 5, wHeight, wWidth));
+	CPPUNIT_ASSERT_MESSAGE("shape cell x block size", (wHeight == 4) && (wWidth == 5));
+	// Sizes that cannot be broadcast keep the larger one (the uncovered cells are #N/A, see TestMatrixRangeMismatch).
+	CPPUNIT_ASSERT_MESSAGE("shape 3 rows x 2 rows", tMatrix::ResultSize(3, 1, 2, 1, wHeight, wWidth));
+	CPPUNIT_ASSERT_MESSAGE("shape 3 rows x 2 rows size", (wHeight == 3) && (wWidth == 1));
+	CPPUNIT_ASSERT_MESSAGE("shape 2 cols x 3 cols", tMatrix::ResultSize(1, 2, 1, 3, wHeight, wWidth));
+	CPPUNIT_ASSERT_MESSAGE("shape 2 cols x 3 cols size", (wHeight == 1) && (wWidth == 3));
+	CPPUNIT_ASSERT_MESSAGE("shape 2x3 x 3x2", tMatrix::ResultSize(2, 3, 3, 2, wHeight, wWidth));
+	CPPUNIT_ASSERT_MESSAGE("shape 2x3 x 3x2 size", (wHeight == 3) && (wWidth == 3));
+	// An empty operand never has a result.
+	CPPUNIT_ASSERT_MESSAGE("shape empty left", !tMatrix::ResultSize(0, 1, 1, 1, wHeight, wWidth));
+	CPPUNIT_ASSERT_MESSAGE("shape empty right", !tMatrix::ResultSize(1, 1, 1, 0, wHeight, wWidth));
+	CPPUNIT_ASSERT_MESSAGE("shape both empty", !tMatrix::ResultSize(0, 0, 0, 0, wHeight, wWidth));
+
+	// Which result cells an operand covers: a size-1 dimension covers everything, any other stops at its extent.
+	CPPUNIT_ASSERT_MESSAGE("covers inside", tMatrix::OperandCovers(2, 3, 1, 2));
+	CPPUNIT_ASSERT_MESSAGE("covers row outside", !tMatrix::OperandCovers(2, 3, 2, 0));
+	CPPUNIT_ASSERT_MESSAGE("covers col outside", !tMatrix::OperandCovers(2, 3, 0, 3));
+	CPPUNIT_ASSERT_MESSAGE("covers single row repeats", tMatrix::OperandCovers(1, 3, 5, 2));
+	CPPUNIT_ASSERT_MESSAGE("covers single row, col outside", !tMatrix::OperandCovers(1, 3, 5, 3));
+	CPPUNIT_ASSERT_MESSAGE("covers single column repeats", tMatrix::OperandCovers(3, 1, 2, 9));
+	CPPUNIT_ASSERT_MESSAGE("covers single cell repeats", tMatrix::OperandCovers(1, 1, 7, 7));
+}
+
+void TestSkMatrix::TestMatrixRangeMismatch() {
+	// Two ranges whose shapes cannot be broadcast: as in Excel the result takes the larger extent, the
+	// operation is computed where both operands have a cell and every other result cell is #N/A.
+	auto wIsNA = [this](tInt sRow, tInt sCol) -> tBool {
+		tVariant wValue = m_Api->CellValue(sRow, sCol);
+		return(wValue.IsError() && wValue.Error().Code() == tTypeError::t_na);
+	};
+	auto wIsBlank = [this](tInt sRow, tInt sCol) -> tBool {
+		return(m_Api->CellValue(sRow, sCol).Type() == tVariantType::t_null);
+	};
+
+	// A1:A3 = 1,2,3 (3x1) ; A5:A6 = 100,200 (2x1) ; C1:E1 = 10,20,30 (1x3) ; C3:D3 = 1000,2000 (1x2).
+	m_Api->UndoCellValue("A1", "=1"); m_Api->UndoCellValue("A2", "=2"); m_Api->UndoCellValue("A3", "=3");
+	m_Api->UndoCellValue("A5", "=100"); m_Api->UndoCellValue("A6", "=200");
+	m_Api->UndoCellValue("C1", "=10"); m_Api->UndoCellValue("D1", "=20"); m_Api->UndoCellValue("E1", "=30");
+	m_Api->UndoCellValue("C3", "=1000"); m_Api->UndoCellValue("D3", "=2000");
+
+	// 3 rows + 2 rows -> 3 rows, the last one is #N/A (it used to return the left operand unchanged).
+	CPPUNIT_ASSERT_MESSAGE("compile 3 rows + 2 rows", m_Api->UndoCellValue("G1", "=A1:A3+A5:A6"));
+	CPPUNIT_ASSERT_MESSAGE("3 rows + 2 rows G1", VariantNumericEq(m_Api->CellValue(1, 7), 101.0));
+	CPPUNIT_ASSERT_MESSAGE("3 rows + 2 rows G2", VariantNumericEq(m_Api->CellValue(2, 7), 202.0));
+	CPPUNIT_ASSERT_MESSAGE("3 rows + 2 rows G3 #N/A", wIsNA(3, 7));
+	CPPUNIT_ASSERT_MESSAGE("3 rows + 2 rows nothing below", wIsBlank(4, 7));
+	CPPUNIT_ASSERT_MESSAGE("3 rows + 2 rows nothing right", wIsBlank(1, 8));
+
+	// Shorter operand first: same extent, the operands are not swapped.
+	CPPUNIT_ASSERT_MESSAGE("compile 2 rows - 3 rows", m_Api->UndoCellValue("I1", "=A5:A6-A1:A3"));
+	CPPUNIT_ASSERT_MESSAGE("2 rows - 3 rows I1", VariantNumericEq(m_Api->CellValue(1, 9), 99.0));
+	CPPUNIT_ASSERT_MESSAGE("2 rows - 3 rows I2", VariantNumericEq(m_Api->CellValue(2, 9), 198.0));
+	CPPUNIT_ASSERT_MESSAGE("2 rows - 3 rows I3 #N/A", wIsNA(3, 9));
+	CPPUNIT_ASSERT_MESSAGE("2 rows - 3 rows nothing below", wIsBlank(4, 9));
+
+	// 3 columns * 2 columns -> 3 columns, the last one is #N/A.
+	CPPUNIT_ASSERT_MESSAGE("compile 3 cols * 2 cols", m_Api->UndoCellValue("G6", "=C1:E1*C3:D3"));
+	CPPUNIT_ASSERT_MESSAGE("3 cols * 2 cols G6", VariantNumericEq(m_Api->CellValue(6, 7), 10000.0));
+	CPPUNIT_ASSERT_MESSAGE("3 cols * 2 cols H6", VariantNumericEq(m_Api->CellValue(6, 8), 40000.0));
+	CPPUNIT_ASSERT_MESSAGE("3 cols * 2 cols I6 #N/A", wIsNA(6, 9));
+	CPPUNIT_ASSERT_MESSAGE("3 cols * 2 cols nothing right", wIsBlank(6, 10));
+	CPPUNIT_ASSERT_MESSAGE("3 cols * 2 cols nothing below", wIsBlank(7, 7));
+
+	// One dimension broadcast (1 column against 2), the other mismatched (3 rows against 2).
+	// L1:M2 = 1,2 / 3,4 ; A1:A3 + L1:M2 -> 3x2 : 2,3 / 5,6 / #N/A,#N/A.
+	m_Api->UndoCellValue("L1", "=1"); m_Api->UndoCellValue("M1", "=2");
+	m_Api->UndoCellValue("L2", "=3"); m_Api->UndoCellValue("M2", "=4");
+	CPPUNIT_ASSERT_MESSAGE("compile column + block", m_Api->UndoCellValue("G10", "=A1:A3+L1:M2"));
+	CPPUNIT_ASSERT_MESSAGE("column + block G10", VariantNumericEq(m_Api->CellValue(10, 7), 2.0));
+	CPPUNIT_ASSERT_MESSAGE("column + block H10", VariantNumericEq(m_Api->CellValue(10, 8), 3.0));
+	CPPUNIT_ASSERT_MESSAGE("column + block G11", VariantNumericEq(m_Api->CellValue(11, 7), 5.0));
+	CPPUNIT_ASSERT_MESSAGE("column + block H11", VariantNumericEq(m_Api->CellValue(11, 8), 6.0));
+	CPPUNIT_ASSERT_MESSAGE("column + block G12 #N/A", wIsNA(12, 7));
+	CPPUNIT_ASSERT_MESSAGE("column + block H12 #N/A", wIsNA(12, 8));
+	CPPUNIT_ASSERT_MESSAGE("column + block nothing right", wIsBlank(10, 9));
+	CPPUNIT_ASSERT_MESSAGE("column + block nothing below", wIsBlank(13, 7));
+
+	// Both dimensions mismatched: 2x3 (L5:N6) + 3x2 (L8:M10) -> 3x3, only the common 2x2 block is computed.
+	m_Api->UndoCellValue("L5", "=1"); m_Api->UndoCellValue("M5", "=2"); m_Api->UndoCellValue("N5", "=3");
+	m_Api->UndoCellValue("L6", "=4"); m_Api->UndoCellValue("M6", "=5"); m_Api->UndoCellValue("N6", "=6");
+	m_Api->UndoCellValue("L8", "=10"); m_Api->UndoCellValue("M8", "=20");
+	m_Api->UndoCellValue("L9", "=30"); m_Api->UndoCellValue("M9", "=40");
+	m_Api->UndoCellValue("L10", "=50"); m_Api->UndoCellValue("M10", "=60");
+	CPPUNIT_ASSERT_MESSAGE("compile 2x3 + 3x2", m_Api->UndoCellValue("G15", "=L5:N6+L8:M10"));
+	CPPUNIT_ASSERT_MESSAGE("2x3 + 3x2 G15", VariantNumericEq(m_Api->CellValue(15, 7), 11.0));
+	CPPUNIT_ASSERT_MESSAGE("2x3 + 3x2 H15", VariantNumericEq(m_Api->CellValue(15, 8), 22.0));
+	CPPUNIT_ASSERT_MESSAGE("2x3 + 3x2 I15 #N/A", wIsNA(15, 9));
+	CPPUNIT_ASSERT_MESSAGE("2x3 + 3x2 G16", VariantNumericEq(m_Api->CellValue(16, 7), 34.0));
+	CPPUNIT_ASSERT_MESSAGE("2x3 + 3x2 H16", VariantNumericEq(m_Api->CellValue(16, 8), 45.0));
+	CPPUNIT_ASSERT_MESSAGE("2x3 + 3x2 I16 #N/A", wIsNA(16, 9));
+	CPPUNIT_ASSERT_MESSAGE("2x3 + 3x2 G17 #N/A", wIsNA(17, 7));
+	CPPUNIT_ASSERT_MESSAGE("2x3 + 3x2 H17 #N/A", wIsNA(17, 8));
+	CPPUNIT_ASSERT_MESSAGE("2x3 + 3x2 I17 #N/A", wIsNA(17, 9));
+	CPPUNIT_ASSERT_MESSAGE("2x3 + 3x2 nothing right", wIsBlank(15, 10));
+	CPPUNIT_ASSERT_MESSAGE("2x3 + 3x2 nothing below", wIsBlank(18, 7));
+}
+
+void TestSkMatrix::TestArrayShapeMismatch() {
+	// In-memory arrays and comparisons follow the same rule as two ranges (TestMatrixRangeMismatch): the
+	// result takes the larger extent and a result cell that one operand does not cover is #N/A.
+	auto wIsNumber = [this](tInt sRow, tInt sCol, tDouble sExpected) -> tBool {
+		return(VariantNumericEq(m_Api->CellValue(sRow, sCol), sExpected));
+	};
+	auto wIsBool = [this](tInt sRow, tInt sCol, tBool sExpected) -> tBool {
+		tVariant wValue = m_Api->CellValue(sRow, sCol);
+		return(wValue.Type() == tVariantType::t_bool && wValue.Bool() == sExpected);
+	};
+	auto wIsNA = [this](tInt sRow, tInt sCol) -> tBool {
+		tVariant wValue = m_Api->CellValue(sRow, sCol);
+		return(wValue.IsError() && wValue.Error().Code() == tTypeError::t_na);
+	};
+	auto wIsBlank = [this](tInt sRow, tInt sCol) -> tBool {
+		return(m_Api->CellValue(sRow, sCol).Type() == tVariantType::t_null);
+	};
+
+	// A1:A3 = 1,2,3 (3x1) ; A5:A6 = 1,5 (2x1) ; C1:D1 = 2,3 (1x2).
+	m_Api->UndoCellValue("A1", "=1"); m_Api->UndoCellValue("A2", "=2"); m_Api->UndoCellValue("A3", "=3");
+	m_Api->UndoCellValue("A5", "=1"); m_Api->UndoCellValue("A6", "=5");
+	m_Api->UndoCellValue("C1", "=2"); m_Api->UndoCellValue("D1", "=3");
+
+	// Two literal columns: 3 rows + 2 rows.
+	CPPUNIT_ASSERT_MESSAGE("compile literal rows", m_Api->UndoCellValue("G1", "={1;2;3}+{10;20}"));
+	CPPUNIT_ASSERT_MESSAGE("literal rows G1", wIsNumber(1, 7, 11.0));
+	CPPUNIT_ASSERT_MESSAGE("literal rows G2", wIsNumber(2, 7, 22.0));
+	CPPUNIT_ASSERT_MESSAGE("literal rows G3 #N/A", wIsNA(3, 7));
+	CPPUNIT_ASSERT_MESSAGE("literal rows nothing below", wIsBlank(4, 7));
+	CPPUNIT_ASSERT_MESSAGE("literal rows nothing right", wIsBlank(1, 8));
+
+	// Two literal rows: 3 columns * 2 columns.
+	CPPUNIT_ASSERT_MESSAGE("compile literal cols", m_Api->UndoCellValue("I1", "={1,2,3}*{10,20}"));
+	CPPUNIT_ASSERT_MESSAGE("literal cols I1", wIsNumber(1, 9, 10.0));
+	CPPUNIT_ASSERT_MESSAGE("literal cols J1", wIsNumber(1, 10, 40.0));
+	CPPUNIT_ASSERT_MESSAGE("literal cols K1 #N/A", wIsNA(1, 11));
+	CPPUNIT_ASSERT_MESSAGE("literal cols nothing right", wIsBlank(1, 12));
+	CPPUNIT_ASSERT_MESSAGE("literal cols nothing below", wIsBlank(2, 9));
+
+	// Both dimensions mismatched: 2x3 + 3x2 -> 3x3, only the common 2x2 block is computed.
+	CPPUNIT_ASSERT_MESSAGE("compile literal 2x3 + 3x2",
+		m_Api->UndoCellValue("G6", "={1,2,3;4,5,6}+{10,20;30,40;50,60}"));
+	CPPUNIT_ASSERT_MESSAGE("literal 2x3 + 3x2 G6", wIsNumber(6, 7, 11.0));
+	CPPUNIT_ASSERT_MESSAGE("literal 2x3 + 3x2 H6", wIsNumber(6, 8, 22.0));
+	CPPUNIT_ASSERT_MESSAGE("literal 2x3 + 3x2 I6 #N/A", wIsNA(6, 9));
+	CPPUNIT_ASSERT_MESSAGE("literal 2x3 + 3x2 G7", wIsNumber(7, 7, 34.0));
+	CPPUNIT_ASSERT_MESSAGE("literal 2x3 + 3x2 H7", wIsNumber(7, 8, 45.0));
+	CPPUNIT_ASSERT_MESSAGE("literal 2x3 + 3x2 I7 #N/A", wIsNA(7, 9));
+	CPPUNIT_ASSERT_MESSAGE("literal 2x3 + 3x2 G8 #N/A", wIsNA(8, 7));
+	CPPUNIT_ASSERT_MESSAGE("literal 2x3 + 3x2 H8 #N/A", wIsNA(8, 8));
+	CPPUNIT_ASSERT_MESSAGE("literal 2x3 + 3x2 I8 #N/A", wIsNA(8, 9));
+	CPPUNIT_ASSERT_MESSAGE("literal 2x3 + 3x2 nothing right", wIsBlank(6, 10));
+	CPPUNIT_ASSERT_MESSAGE("literal 2x3 + 3x2 nothing below", wIsBlank(9, 7));
+
+	// A range with a literal array, in both orders.
+	CPPUNIT_ASSERT_MESSAGE("compile range + literal", m_Api->UndoCellValue("G11", "=A1:A3+{10;20}"));
+	CPPUNIT_ASSERT_MESSAGE("range + literal G11", wIsNumber(11, 7, 11.0));
+	CPPUNIT_ASSERT_MESSAGE("range + literal G12", wIsNumber(12, 7, 22.0));
+	CPPUNIT_ASSERT_MESSAGE("range + literal G13 #N/A", wIsNA(13, 7));
+	CPPUNIT_ASSERT_MESSAGE("range + literal nothing below", wIsBlank(14, 7));
+	CPPUNIT_ASSERT_MESSAGE("compile literal - range", m_Api->UndoCellValue("I11", "={10;20}-A1:A3"));
+	CPPUNIT_ASSERT_MESSAGE("literal - range I11", wIsNumber(11, 9, 9.0));
+	CPPUNIT_ASSERT_MESSAGE("literal - range I12", wIsNumber(12, 9, 18.0));
+	CPPUNIT_ASSERT_MESSAGE("literal - range I13 #N/A", wIsNA(13, 9));
+	CPPUNIT_ASSERT_MESSAGE("literal - range nothing below", wIsBlank(14, 9));
+
+	// Comparisons: two literals, two ranges, a range with a literal.
+	CPPUNIT_ASSERT_MESSAGE("compile literal = literal", m_Api->UndoCellValue("G16", "={1;2;3}={1;5}"));
+	CPPUNIT_ASSERT_MESSAGE("literal = literal G16", wIsBool(16, 7, true));
+	CPPUNIT_ASSERT_MESSAGE("literal = literal G17", wIsBool(17, 7, false));
+	CPPUNIT_ASSERT_MESSAGE("literal = literal G18 #N/A", wIsNA(18, 7));
+	CPPUNIT_ASSERT_MESSAGE("literal = literal nothing below", wIsBlank(19, 7));
+	CPPUNIT_ASSERT_MESSAGE("compile range = range", m_Api->UndoCellValue("I16", "=A1:A3=A5:A6"));
+	CPPUNIT_ASSERT_MESSAGE("range = range I16", wIsBool(16, 9, true));
+	CPPUNIT_ASSERT_MESSAGE("range = range I17", wIsBool(17, 9, false));
+	CPPUNIT_ASSERT_MESSAGE("range = range I18 #N/A", wIsNA(18, 9));
+	CPPUNIT_ASSERT_MESSAGE("range = range nothing below", wIsBlank(19, 9));
+	CPPUNIT_ASSERT_MESSAGE("range = range nothing right", wIsBlank(16, 10));
+	CPPUNIT_ASSERT_MESSAGE("compile shorter range < range", m_Api->UndoCellValue("K16", "=A5:A6<A1:A3"));
+	CPPUNIT_ASSERT_MESSAGE("shorter range < range K16", wIsBool(16, 11, false));
+	CPPUNIT_ASSERT_MESSAGE("shorter range < range K17", wIsBool(17, 11, false));
+	CPPUNIT_ASSERT_MESSAGE("shorter range < range K18 #N/A", wIsNA(18, 11));
+	CPPUNIT_ASSERT_MESSAGE("shorter range < range nothing below", wIsBlank(19, 11));
+	CPPUNIT_ASSERT_MESSAGE("compile range <> literal", m_Api->UndoCellValue("M16", "=A1:A3<>{1;5}"));
+	CPPUNIT_ASSERT_MESSAGE("range <> literal M16", wIsBool(16, 13, false));
+	CPPUNIT_ASSERT_MESSAGE("range <> literal M17", wIsBool(17, 13, true));
+	CPPUNIT_ASSERT_MESSAGE("range <> literal M18 #N/A", wIsNA(18, 13));
+	CPPUNIT_ASSERT_MESSAGE("range <> literal nothing below", wIsBlank(19, 13));
+
+	// Comparing a column range with a row range broadcasts to 3x2, like the arithmetic operators.
+	CPPUNIT_ASSERT_MESSAGE("compile column >= row", m_Api->UndoCellValue("G21", "=A1:A3>=C1:D1"));
+	CPPUNIT_ASSERT_MESSAGE("column >= row G21", wIsBool(21, 7, false));
+	CPPUNIT_ASSERT_MESSAGE("column >= row H21", wIsBool(21, 8, false));
+	CPPUNIT_ASSERT_MESSAGE("column >= row G22", wIsBool(22, 7, true));
+	CPPUNIT_ASSERT_MESSAGE("column >= row H22", wIsBool(22, 8, false));
+	CPPUNIT_ASSERT_MESSAGE("column >= row G23", wIsBool(23, 7, true));
+	CPPUNIT_ASSERT_MESSAGE("column >= row H23", wIsBool(23, 8, true));
+	CPPUNIT_ASSERT_MESSAGE("column >= row nothing right", wIsBlank(21, 9));
+	CPPUNIT_ASSERT_MESSAGE("column >= row nothing below", wIsBlank(24, 7));
+}
+
+namespace {
+// Gives the test access to the protected argument popper of tFunction.
+struct tPopArgsAccess : public tFunction {
+	using tFunction::PopArgs;
+};
+} // namespace
+
+void TestSkMatrix::TestStackElemMove() {
+	// Moving an evaluation-stack elem hands over its payload (variant, in-memory array, closure scope)
+	// instead of deep-copying it: the same object is found on the other side and the source is left empty.
+	CPPUNIT_ASSERT_MESSAGE("nothrow move constructible", std::is_nothrow_move_constructible<tStackElem>::value);
+	CPPUNIT_ASSERT_MESSAGE("nothrow move assignable", std::is_nothrow_move_assignable<tStackElem>::value);
+
+	// In-memory array elem (t_Array): the array object changes owner.
+	tVariantArray* wOwned = new tVariantArray(2, 2);
+	wOwned->Set(1, 1, tVariant(4));
+	tStackElem wArraySource(wOwned);
+	tStackElem wArrayMoved(std::move(wArraySource));
+	CPPUNIT_ASSERT_MESSAGE("move ctor array type", wArrayMoved.Type() == tStackType::t_Array);
+	CPPUNIT_ASSERT_MESSAGE("move ctor takes the array", wArrayMoved.Array() == wOwned);
+	CPPUNIT_ASSERT_MESSAGE("move ctor array value", wArrayMoved.Array()->At(1, 1).Int() == 4);
+	CPPUNIT_ASSERT_MESSAGE("move ctor array source is empty",
+		(wArraySource.Type() == tStackType::t_None) && (wArraySource.Array() == nullptr));
+
+	// Variant elem holding a stored array: the variant changes owner, so the array it stores is the same object.
+	tVariant wStoredValue;
+	wStoredValue.SetArray(2, 1);
+	wStoredValue.Array()->Set(1, 0, tVariant(tString("second")));
+	tStackElem wVariantSource(wStoredValue);
+	const tVariantArray* wStored = wVariantSource.StoredArray();
+	CPPUNIT_ASSERT_MESSAGE("variant elem stores an array", wStored != nullptr);
+	tStackElem wVariantMoved(std::move(wVariantSource));
+	CPPUNIT_ASSERT_MESSAGE("move ctor variant type", wVariantMoved.Type() == tStackType::t_Variant);
+	CPPUNIT_ASSERT_MESSAGE("move ctor takes the variant", wVariantMoved.StoredArray() == wStored);
+	CPPUNIT_ASSERT_MESSAGE("move ctor variant source is empty", wVariantSource.Type() == tStackType::t_None);
+
+	// Move assignment releases the previous payload of the target (the leak counter of the runner
+	// checks it) and takes the new one.
+	tStackElem wTarget(new tVariantArray(3, 3));
+	wTarget = std::move(wVariantMoved);
+	CPPUNIT_ASSERT_MESSAGE("move assign takes the variant",
+		(wTarget.Type() == tStackType::t_Variant) && (wTarget.StoredArray() == wStored));
+	CPPUNIT_ASSERT_MESSAGE("move assign value", wTarget.StoredArray()->At(1, 0).String() == "second");
+	CPPUNIT_ASSERT_MESSAGE("move assign source is empty", wVariantMoved.Type() == tStackType::t_None);
+	tStackElem& wSelf = wTarget;
+	wTarget = std::move(wSelf);
+	CPPUNIT_ASSERT_MESSAGE("self move assign",
+		(wTarget.Type() == tStackType::t_Variant) && (wTarget.StoredArray() == wStored));
+
+	// Built from a temporary variant: the variant payload is taken, not cloned.
+	tVariant wTemporary;
+	wTemporary.SetArray(1, 2);
+	const tVariantArray* wTemporaryArray = wTemporary.Array();
+	tStackElem wFromTemporary(std::move(wTemporary));
+	CPPUNIT_ASSERT_MESSAGE("elem from temporary variant takes the array", wFromTemporary.StoredArray() == wTemporaryArray);
+	CPPUNIT_ASSERT_MESSAGE("elem from temporary variant source is null", wTemporary.IsNull());
+
+	// Non-owning payloads (range) are carried over.
+	tRange* wRange = m_Api->EnsureRange(1, 1, 3, 1);
+	tStackElem wRangeSource(wRange);
+	tStackElem wRangeMoved(std::move(wRangeSource));
+	CPPUNIT_ASSERT_MESSAGE("move ctor range",
+		(wRangeMoved.Type() == tStackType::t_Range) && (wRangeMoved.Range() == wRange));
+	CPPUNIT_ASSERT_MESSAGE("move ctor range source is empty", wRangeSource.Type() == tStackType::t_None);
+
+	// Closure scope of a lambda value: the captured map changes owner.
+	std::map<tString, tStackElem> wScope;
+	wScope["A"] = tStackElem(tVariant(5));
+	tStackElem wLambdaSource(static_cast<tFormulaNamed*>(nullptr), wScope);
+	const std::map<tString, tStackElem>* wCaptured = wLambdaSource.CapturedScope();
+	CPPUNIT_ASSERT_MESSAGE("lambda elem has a scope", wCaptured != nullptr);
+	tStackElem wLambdaMoved(std::move(wLambdaSource));
+	CPPUNIT_ASSERT_MESSAGE("move ctor lambda",
+		(wLambdaMoved.Type() == tStackType::t_Lambda) && (wLambdaMoved.CapturedScope() == wCaptured));
+	CPPUNIT_ASSERT_MESSAGE("move ctor lambda value", wLambdaMoved.CapturedScope()->at("A").Value().Int() == 5);
+	CPPUNIT_ASSERT_MESSAGE("move ctor lambda source is empty", wLambdaSource.Type() == tStackType::t_None);
+
+	// Value() returns a plain variant, so the caller can move it.
+	CPPUNIT_ASSERT_MESSAGE("Value is not const", !std::is_const<decltype(wTarget.Value())>::value);
+
+	// TakeValue() is Value() for an elem about to be dropped: the owned variant is handed over, not copied.
+	// The elem keeps its type and is left with a null variant.
+	tVariant wTaken = wTarget.TakeValue();
+	CPPUNIT_ASSERT_MESSAGE("TakeValue takes the stored array", wTaken.IsArray() && (wTaken.Array() == wStored));
+	CPPUNIT_ASSERT_MESSAGE("TakeValue keeps the elem type", wTarget.Type() == tStackType::t_Variant);
+	CPPUNIT_ASSERT_MESSAGE("TakeValue leaves a null variant",
+		wTarget.Value().IsNull() && (wTarget.StoredArray() == nullptr));
+	// An in-memory array elem still owns its array: TakeValue() only reads the top-left cell, as Value() does.
+	wOwned->Set(0, 0, tVariant(7));
+	CPPUNIT_ASSERT_MESSAGE("TakeValue on an array elem reads the first cell", wArrayMoved.TakeValue().Int() == 7);
+	CPPUNIT_ASSERT_MESSAGE("TakeValue on an array elem keeps the array",
+		(wArrayMoved.Array() == wOwned) && (wOwned->At(0, 0).Int() == 7) && (wOwned->At(1, 1).Int() == 4));
+
+	// Pushing a temporary elem and popping the arguments of a function keep the very same array objects.
+	tStackElems wStack;
+	tVariantArray* wFirst = new tVariantArray(2, 2);
+	tVariantArray* wSecond = new tVariantArray(1, 3);
+	wStack.push(tStackElem(wFirst));
+	wStack.push(tStackElem(wSecond));
+	CPPUNIT_ASSERT_MESSAGE("push moves the elem", wStack.top().Array() == wSecond);
+	std::vector<tStackElem> wArgs = tPopArgsAccess::PopArgs(&wStack, 2);
+	CPPUNIT_ASSERT_MESSAGE("PopArgs consumed the stack", wStack.empty() && (wArgs.size() == 2));
+	CPPUNIT_ASSERT_MESSAGE("PopArgs last argument first", wArgs[0].Array() == wSecond);
+	CPPUNIT_ASSERT_MESSAGE("PopArgs first argument last", wArgs[1].Array() == wFirst);
+
+#ifdef _DEBUGLeak
+	// Cost counted in tClass objects constructed (debug allocation index): a 10x10 array is 101 objects,
+	// none of which may be rebuilt by a push or by PopArgs.
+	auto wConstructedBetween = [](tClass& sBefore, tClass& sAfter) -> tInt {
+		return(sAfter.GetNbAlloc() - sBefore.GetNbAlloc() - 1);
+	};
+	{
+		tVariantArray* wGrid = new tVariantArray(10, 10);
+		tStackElems wCountStack;
+		{
+			tClass wBefore;
+			wCountStack.push(tStackElem(wGrid));
+			tClass wAfter;
+			CPPUNIT_ASSERT_MESSAGE("push constructs the two elems only", wConstructedBetween(wBefore, wAfter) == 2);
+		}
+		{
+			tClass wBefore;
+			std::vector<tStackElem> wPopped = tPopArgsAccess::PopArgs(&wCountStack, 1);
+			tClass wAfter;
+			CPPUNIT_ASSERT_MESSAGE("PopArgs constructs one elem per argument", wConstructedBetween(wBefore, wAfter) == 1);
+			CPPUNIT_ASSERT_MESSAGE("PopArgs keeps the array", wPopped[0].Array() == wGrid);
+		}
+		// A stored 10x10 array: Value() rebuilds the 101 objects, TakeValue() only the returned variant.
+		tVariant wStoredGrid;
+		wStoredGrid.SetArray(10, 10);
+		tStackElem wStoredElem(std::move(wStoredGrid));
+		{
+			tClass wBefore;
+			tVariant wCopied = wStoredElem.Value();
+			tClass wAfter;
+			CPPUNIT_ASSERT_MESSAGE("Value copies the stored array", wConstructedBetween(wBefore, wAfter) >= 101);
+		}
+		{
+			tClass wBefore;
+			tVariant wGot = wStoredElem.TakeValue();
+			tClass wAfter;
+			CPPUNIT_ASSERT_MESSAGE("TakeValue constructs the returned variant only", wConstructedBetween(wBefore, wAfter) == 1);
+			CPPUNIT_ASSERT_MESSAGE("TakeValue returns the 10x10 array", wGot.IsArray() && (wGot.Array()->Count() == 100));
+		}
+	}
+#endif
 }
 
 void TestSkMatrix::TestLetLeagueTableLiterals() {

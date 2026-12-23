@@ -28,13 +28,13 @@ namespace SkSpreadSheet {
         // Flatten a function argument (scalar, range, literal array) into a row-major
         // list of integers. Used by SORT for multi-key sort_index / sort_order arrays.
         tBool ReadStackElemToIntVector(const tStackElem& sArg, std::vector<tInt>& oOut) {
-            tArrayValue wArr;
+            tVariantArray wArr;
             if (!tFunction::StackElemToArray(sArg, wArr) || wArr.Count() <= 0) {
                 return(false);
             }
             oOut.clear();
-            for (tIndex r = 0; r < wArr.m_Rows; r++) {
-                for (tIndex c = 0; c < wArr.m_Cols; c++) {
+            for (tIndex r = 0; r < wArr.Rows(); r++) {
+                for (tIndex c = 0; c < wArr.Cols(); c++) {
                     tVariant wV = wArr.At(r, c);
                     if (wV.IsNumeric()) {
                         oOut.push_back(static_cast<tInt>(wV.Numeric()));
@@ -51,16 +51,16 @@ namespace SkSpreadSheet {
                                std::vector<tDouble>& oMat,
                                tIndex& oN,
                                tVariant& oError) {
-            tArrayValue wArr;
+            tVariantArray wArr;
             if (!tFunction::StackElemToArray(sArg, wArr) || wArr.Count() <= 0) {
                 oError = tVariant(tClassError(tTypeError::t_value, ""));
                 return(false);
             }
-            if (wArr.m_Rows != wArr.m_Cols) {
+            if (wArr.Rows() != wArr.Cols()) {
                 oError = tVariant(tClassError(tTypeError::t_value, ""));
                 return(false);
             }
-            oN = wArr.m_Rows;
+            oN = wArr.Rows();
             oMat.assign(static_cast<size_t>(oN) * static_cast<size_t>(oN), 0.0);
             for (tIndex r = 0; r < oN; ++r) {
                 for (tIndex c = 0; c < oN; ++c) {
@@ -224,7 +224,7 @@ namespace SkSpreadSheet {
             return(tStackElem(tVariant(tClassError(tTypeError::t_num, ""))));
         }
 
-        tArrayValue* wArray = new tArrayValue(static_cast<tIndex>(wRows), static_cast<tIndex>(wCols));
+        tVariantArray* wArray = new tVariantArray(static_cast<tIndex>(wRows), static_cast<tIndex>(wCols));
         tIndex wK = 0;
         for (tIndex r = 0; r < static_cast<tIndex>(wRows); r++) {
             for (tIndex c = 0; c < static_cast<tIndex>(wCols); c++) {
@@ -299,7 +299,7 @@ namespace SkSpreadSheet {
             return(tStackElem(tVariant(tClassError(tTypeError::t_num, ""))));
         }
 
-        tArrayValue* wArray = new tArrayValue(static_cast<tIndex>(wRows), static_cast<tIndex>(wCols));
+        tVariantArray* wArray = new tVariantArray(static_cast<tIndex>(wRows), static_cast<tIndex>(wCols));
         const tDouble wSpan = wMax - wMin;
         for (tIndex r = 0; r < static_cast<tIndex>(wRows); r++) {
             for (tIndex c = 0; c < static_cast<tIndex>(wCols); c++) {
@@ -334,7 +334,7 @@ namespace SkSpreadSheet {
             return(tStackElem(tVariant(tClassError(tTypeError::t_arg, ""))));
         }
 
-        tArrayValue wSource;
+        tVariantArray wSource;
         if (!StackElemToArray(wArgs[0], wSource) || wSource.Count() <= 0) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
         }
@@ -360,8 +360,8 @@ namespace SkSpreadSheet {
         }
 
         // Validate every 1-based key against the dimension being sorted along; store 0-based.
-        const tInt wKeyMax = wByCol ? static_cast<tInt>(wSource.m_Rows)
-                                    : static_cast<tInt>(wSource.m_Cols);
+        const tInt wKeyMax = wByCol ? static_cast<tInt>(wSource.Rows())
+                                    : static_cast<tInt>(wSource.Cols());
         std::vector<tIndex> wKeys;
         wKeys.reserve(wSortIndex.size());
         for (tInt wIdx : wSortIndex) {
@@ -391,25 +391,25 @@ namespace SkSpreadSheet {
             return(false);
         };
 
-        tArrayValue* wOut = new tArrayValue(wSource.m_Rows, wSource.m_Cols);
+        tVariantArray* wOut = new tVariantArray(wSource.Rows(), wSource.Cols());
 
         if (!wByCol) {
             // Sort rows by the key column(s).
-            std::vector<tIndex> wOrder(static_cast<size_t>(wSource.m_Rows));
-            for (tIndex i = 0; i < wSource.m_Rows; i++) wOrder[i] = i;
+            std::vector<tIndex> wOrder(static_cast<size_t>(wSource.Rows()));
+            for (tIndex i = 0; i < wSource.Rows(); i++) wOrder[i] = i;
             std::stable_sort(wOrder.begin(), wOrder.end(), wLess);
-            for (tIndex r = 0; r < wSource.m_Rows; r++) {
-                for (tIndex c = 0; c < wSource.m_Cols; c++) {
+            for (tIndex r = 0; r < wSource.Rows(); r++) {
+                for (tIndex c = 0; c < wSource.Cols(); c++) {
                     wOut->At(r, c) = wSource.At(wOrder[r], c);
                 }
             }
         } else {
             // Sort columns by the key row(s).
-            std::vector<tIndex> wOrder(static_cast<size_t>(wSource.m_Cols));
-            for (tIndex i = 0; i < wSource.m_Cols; i++) wOrder[i] = i;
+            std::vector<tIndex> wOrder(static_cast<size_t>(wSource.Cols()));
+            for (tIndex i = 0; i < wSource.Cols(); i++) wOrder[i] = i;
             std::stable_sort(wOrder.begin(), wOrder.end(), wLess);
-            for (tIndex r = 0; r < wSource.m_Rows; r++) {
-                for (tIndex c = 0; c < wSource.m_Cols; c++) {
+            for (tIndex r = 0; r < wSource.Rows(); r++) {
+                for (tIndex c = 0; c < wSource.Cols(); c++) {
                     wOut->At(r, c) = wSource.At(r, wOrder[c]);
                 }
             }
@@ -429,7 +429,7 @@ namespace SkSpreadSheet {
             return(tStackElem(tVariant(tClassError(tTypeError::t_arg, ""))));
         }
 
-        tArrayValue wSource;
+        tVariantArray wSource;
         if (!StackElemToArray(wArgs[0], wSource) || wSource.Count() <= 0) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
         }
@@ -448,13 +448,13 @@ namespace SkSpreadSheet {
         // Two vectors (row or column indices) are equal when every element matches
         // (engine equality, same as the "=" operator).
         auto wRowsEqual = [&](tIndex sA, tIndex sB) -> bool {
-            for (tIndex c = 0; c < wSource.m_Cols; c++) {
+            for (tIndex c = 0; c < wSource.Cols(); c++) {
                 if (!(wSource.At(sA, c) == wSource.At(sB, c))) return(false);
             }
             return(true);
         };
         auto wColsEqual = [&](tIndex sA, tIndex sB) -> bool {
-            for (tIndex r = 0; r < wSource.m_Rows; r++) {
+            for (tIndex r = 0; r < wSource.Rows(); r++) {
                 if (!(wSource.At(r, sA) == wSource.At(r, sB))) return(false);
             }
             return(true);
@@ -462,7 +462,7 @@ namespace SkSpreadSheet {
 
         // Walk the source along the chosen axis, keeping first-occurrence order and a per-group
         // occurrence count so exactly_once can drop everything seen more than once.
-        const tIndex wCount = wByCol ? wSource.m_Cols : wSource.m_Rows;
+        const tIndex wCount = wByCol ? wSource.Cols() : wSource.Rows();
         std::vector<tIndex> wFirst;   // index of the first occurrence of each distinct group
         std::vector<tInt> wOccur;     // number of occurrences of that group
         for (tIndex i = 0; i < wCount; i++) {
@@ -484,17 +484,17 @@ namespace SkSpreadSheet {
             return(tStackElem(tVariant(tClassError(tTypeError::t_calc, ""))));
         }
 
-        tArrayValue* wOut = nullptr;
+        tVariantArray* wOut = nullptr;
         if (!wByCol) {
-            wOut = new tArrayValue(static_cast<tIndex>(wSelected.size()), wSource.m_Cols);
+            wOut = new tVariantArray(static_cast<tIndex>(wSelected.size()), wSource.Cols());
             for (size_t r = 0; r < wSelected.size(); r++) {
-                for (tIndex c = 0; c < wSource.m_Cols; c++) {
+                for (tIndex c = 0; c < wSource.Cols(); c++) {
                     wOut->At(static_cast<tIndex>(r), c) = wSource.At(wSelected[r], c);
                 }
             }
         } else {
-            wOut = new tArrayValue(wSource.m_Rows, static_cast<tIndex>(wSelected.size()));
-            for (tIndex r = 0; r < wSource.m_Rows; r++) {
+            wOut = new tVariantArray(wSource.Rows(), static_cast<tIndex>(wSelected.size()));
+            for (tIndex r = 0; r < wSource.Rows(); r++) {
                 for (size_t c = 0; c < wSelected.size(); c++) {
                     wOut->At(r, static_cast<tIndex>(c)) = wSource.At(r, wSelected[c]);
                 }
@@ -525,30 +525,30 @@ namespace SkSpreadSheet {
             return(tStackElem(tVariant(tClassError(tTypeError::t_arg, ""))));
         }
 
-        tArrayValue wData;
+        tVariantArray wData;
         if (!StackElemToArray(wArgs[0], wData) || wData.Count() <= 0) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
         }
-        tArrayValue wMask;
+        tVariantArray wMask;
         if (!StackElemToArray(wArgs[1], wMask) || wMask.Count() <= 0) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
         }
 
         // The mask decides the axis: a column vector (height == array height) filters rows,
         // a row vector (width == array width) filters columns.
-        const tBool wRowMode = (wMask.m_Cols == 1 && wMask.m_Rows == wData.m_Rows);
-        const tBool wColMode = (wMask.m_Rows == 1 && wMask.m_Cols == wData.m_Cols);
+        const tBool wRowMode = (wMask.Cols() == 1 && wMask.Rows() == wData.Rows());
+        const tBool wColMode = (wMask.Rows() == 1 && wMask.Cols() == wData.Cols());
         if (!wRowMode && !wColMode) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
         }
 
         std::vector<tIndex> wKeep;
         if (wRowMode) {
-            for (tIndex r = 0; r < wData.m_Rows; r++) {
+            for (tIndex r = 0; r < wData.Rows(); r++) {
                 if (MaskElementIsTrue(wMask.At(r, 0))) wKeep.push_back(r);
             }
         } else {
-            for (tIndex c = 0; c < wData.m_Cols; c++) {
+            for (tIndex c = 0; c < wData.Cols(); c++) {
                 if (MaskElementIsTrue(wMask.At(0, c))) wKeep.push_back(c);
             }
         }
@@ -565,17 +565,17 @@ namespace SkSpreadSheet {
             return(tStackElem(tVariant(tClassError(tTypeError::t_calc, ""))));
         }
 
-        tArrayValue* wOut = nullptr;
+        tVariantArray* wOut = nullptr;
         if (wRowMode) {
-            wOut = new tArrayValue(static_cast<tIndex>(wKeep.size()), wData.m_Cols);
+            wOut = new tVariantArray(static_cast<tIndex>(wKeep.size()), wData.Cols());
             for (size_t r = 0; r < wKeep.size(); r++) {
-                for (tIndex c = 0; c < wData.m_Cols; c++) {
+                for (tIndex c = 0; c < wData.Cols(); c++) {
                     wOut->At(static_cast<tIndex>(r), c) = wData.At(wKeep[r], c);
                 }
             }
         } else {
-            wOut = new tArrayValue(wData.m_Rows, static_cast<tIndex>(wKeep.size()));
-            for (tIndex r = 0; r < wData.m_Rows; r++) {
+            wOut = new tVariantArray(wData.Rows(), static_cast<tIndex>(wKeep.size()));
+            for (tIndex r = 0; r < wData.Rows(); r++) {
                 for (size_t c = 0; c < wKeep.size(); c++) {
                     wOut->At(r, static_cast<tIndex>(c)) = wData.At(r, wKeep[c]);
                 }
@@ -606,18 +606,18 @@ namespace SkSpreadSheet {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
         }
         // Read every source array; they must share the same shape (Excel requirement).
-        std::vector<tArrayValue> wArrays(wNbArrays);
+        std::vector<tVariantArray> wArrays(wNbArrays);
         for (tSize k = 0; k < wNbArrays; k++) {
             if (!StackElemToArray(wArgs[k], wArrays[k]) || wArrays[k].Count() <= 0) {
                 return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
             }
-            if (wArrays[k].m_Rows != wArrays[0].m_Rows || wArrays[k].m_Cols != wArrays[0].m_Cols) {
+            if (wArrays[k].Rows() != wArrays[0].Rows() || wArrays[k].Cols() != wArrays[0].Cols()) {
                 return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
             }
         }
-        const tIndex wRows = wArrays[0].m_Rows;
-        const tIndex wCols = wArrays[0].m_Cols;
-        tArrayValue* wOut = new tArrayValue(wRows, wCols);
+        const tIndex wRows = wArrays[0].Rows();
+        const tIndex wCols = wArrays[0].Cols();
+        tVariantArray* wOut = new tVariantArray(wRows, wCols);
         for (tIndex r = 0; r < wRows; r++) {
             for (tIndex c = 0; c < wCols; c++) {
                 std::vector<tStackElem> wCall;
@@ -646,13 +646,13 @@ namespace SkSpreadSheet {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
         }
         const std::map<tString, tStackElem>* wCaptured = wArgs[2].CapturedScope();
-        tArrayValue wData;
+        tVariantArray wData;
         if (!StackElemToArray(wArgs[1], wData)) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
         }
         tStackElem wAcc = wArgs[0];
-        for (tIndex r = 0; r < wData.m_Rows; r++) {
-            for (tIndex c = 0; c < wData.m_Cols; c++) {
+        for (tIndex r = 0; r < wData.Rows(); r++) {
+            for (tIndex c = 0; c < wData.Cols(); c++) {
                 std::vector<tStackElem> wCall;
                 wCall.push_back(wAcc);
                 wCall.push_back(tStackElem(wData.At(r, c)));
@@ -677,14 +677,14 @@ namespace SkSpreadSheet {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
         }
         const std::map<tString, tStackElem>* wCaptured = wArgs[2].CapturedScope();
-        tArrayValue wData;
+        tVariantArray wData;
         if (!StackElemToArray(wArgs[1], wData) || wData.Count() <= 0) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
         }
         tStackElem wAcc = wArgs[0];
-        tArrayValue* wOut = new tArrayValue(wData.m_Rows, wData.m_Cols);
-        for (tIndex r = 0; r < wData.m_Rows; r++) {
-            for (tIndex c = 0; c < wData.m_Cols; c++) {
+        tVariantArray* wOut = new tVariantArray(wData.Rows(), wData.Cols());
+        for (tIndex r = 0; r < wData.Rows(); r++) {
+            for (tIndex c = 0; c < wData.Cols(); c++) {
                 std::vector<tStackElem> wCall;
                 wCall.push_back(wAcc);
                 wCall.push_back(tStackElem(wData.At(r, c)));
@@ -713,16 +713,16 @@ namespace SkSpreadSheet {
         }
         const std::map<tString, tStackElem>* wCaptured = wArgs[1].CapturedScope();
 
-        tArrayValue wData;
+        tVariantArray wData;
         if (!StackElemToArray(wArgs[0], wData) || wData.Count() <= 0) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
         }
 
         if (m_ByRow) {
-            tArrayValue* wOut = new tArrayValue(wData.m_Rows, 1);
-            for (tIndex r = 0; r < wData.m_Rows; ++r) {
-                tArrayValue* wSlice = new tArrayValue(1, wData.m_Cols);
-                for (tIndex c = 0; c < wData.m_Cols; ++c) {
+            tVariantArray* wOut = new tVariantArray(wData.Rows(), 1);
+            for (tIndex r = 0; r < wData.Rows(); ++r) {
+                tVariantArray* wSlice = new tVariantArray(1, wData.Cols());
+                for (tIndex c = 0; c < wData.Cols(); ++c) {
                     wSlice->At(0, c) = wData.At(r, c);
                 }
                 std::vector<tStackElem> wCall;
@@ -733,10 +733,10 @@ namespace SkSpreadSheet {
             return(tStackElem(wOut));
         }
 
-        tArrayValue* wOut = new tArrayValue(1, wData.m_Cols);
-        for (tIndex c = 0; c < wData.m_Cols; ++c) {
-            tArrayValue* wSlice = new tArrayValue(wData.m_Rows, 1);
-            for (tIndex r = 0; r < wData.m_Rows; ++r) {
+        tVariantArray* wOut = new tVariantArray(1, wData.Cols());
+        for (tIndex c = 0; c < wData.Cols(); ++c) {
+            tVariantArray* wSlice = new tVariantArray(wData.Rows(), 1);
+            for (tIndex r = 0; r < wData.Rows(); ++r) {
                 wSlice->At(r, 0) = wData.At(r, c);
             }
             std::vector<tStackElem> wCall;
@@ -774,7 +774,7 @@ namespace SkSpreadSheet {
         }
         const std::map<tString, tStackElem>* wCaptured = wArgs[2].CapturedScope();
 
-        tArrayValue* wOut = new tArrayValue(static_cast<tIndex>(wRows), static_cast<tIndex>(wCols));
+        tVariantArray* wOut = new tVariantArray(static_cast<tIndex>(wRows), static_cast<tIndex>(wCols));
         for (tInt r = 0; r < wRows; ++r) {
             for (tInt c = 0; c < wCols; ++c) {
                 std::vector<tStackElem> wCall;
@@ -811,7 +811,7 @@ namespace SkSpreadSheet {
         if (static_cast<tDouble>(wN) * static_cast<tDouble>(wN) > 4.0e6) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_num, ""))));
         }
-        tArrayValue* wOut = new tArrayValue(static_cast<tIndex>(wN), static_cast<tIndex>(wN));
+        tVariantArray* wOut = new tVariantArray(static_cast<tIndex>(wN), static_cast<tIndex>(wN));
         for (tIndex r = 0; r < static_cast<tIndex>(wN); ++r) {
             for (tIndex c = 0; c < static_cast<tIndex>(wN); ++c) {
                 wOut->At(r, c) = tVariant((r == c) ? 1 : 0);
@@ -830,7 +830,7 @@ namespace SkSpreadSheet {
         }
         std::reverse(wArgs.begin(), wArgs.end());
 
-        tArrayValue wSource;
+        tVariantArray wSource;
         if (!StackElemToArray(wArgs[0], wSource) || wSource.Count() <= 0) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
         }
@@ -853,22 +853,22 @@ namespace SkSpreadSheet {
             return(sVal.IsNull() || (sVal.IsString() && sVal.String().empty()));
         };
         auto wRowBlank = [&](tIndex sRow) -> tBool {
-            for (tIndex c = 0; c < wSource.m_Cols; ++c) {
+            for (tIndex c = 0; c < wSource.Cols(); ++c) {
                 if (!wIsBlank(wSource.At(sRow, c))) return(false);
             }
             return(true);
         };
         auto wColBlank = [&](tIndex sCol) -> tBool {
-            for (tIndex r = 0; r < wSource.m_Rows; ++r) {
+            for (tIndex r = 0; r < wSource.Rows(); ++r) {
                 if (!wIsBlank(wSource.At(r, sCol))) return(false);
             }
             return(true);
         };
 
         tInt wRowStart = 0;
-        tInt wRowEnd = static_cast<tInt>(wSource.m_Rows) - 1;
+        tInt wRowEnd = static_cast<tInt>(wSource.Rows()) - 1;
         tInt wColStart = 0;
-        tInt wColEnd = static_cast<tInt>(wSource.m_Cols) - 1;
+        tInt wColEnd = static_cast<tInt>(wSource.Cols()) - 1;
 
         if (wRowMode == 1 || wRowMode == 3) {
             while (wRowStart <= wRowEnd && wRowBlank(static_cast<tIndex>(wRowStart))) {
@@ -897,7 +897,7 @@ namespace SkSpreadSheet {
 
         const tIndex wOutRows = static_cast<tIndex>(wRowEnd - wRowStart + 1);
         const tIndex wOutCols = static_cast<tIndex>(wColEnd - wColStart + 1);
-        tArrayValue* wOut = new tArrayValue(wOutRows, wOutCols);
+        tVariantArray* wOut = new tVariantArray(wOutRows, wOutCols);
         for (tIndex r = 0; r < wOutRows; ++r) {
             for (tIndex c = 0; c < wOutCols; ++c) {
                 wOut->At(r, c) = wSource.At(static_cast<tIndex>(wRowStart) + r,
@@ -915,13 +915,13 @@ namespace SkSpreadSheet {
         if (wArgs.size() != 1) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_arg, ""))));
         }
-        tArrayValue wSource;
+        tVariantArray wSource;
         if (!StackElemToArray(wArgs[0], wSource) || wSource.Count() <= 0) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
         }
-        tArrayValue* wOut = new tArrayValue(wSource.m_Cols, wSource.m_Rows);
-        for (tIndex r = 0; r < wSource.m_Rows; ++r) {
-            for (tIndex c = 0; c < wSource.m_Cols; ++c) {
+        tVariantArray* wOut = new tVariantArray(wSource.Cols(), wSource.Rows());
+        for (tIndex r = 0; r < wSource.Rows(); ++r) {
+            for (tIndex c = 0; c < wSource.Cols(); ++c) {
                 wOut->At(c, r) = wSource.At(r, c);
             }
         }
@@ -937,22 +937,22 @@ namespace SkSpreadSheet {
             return(tStackElem(tVariant(tClassError(tTypeError::t_arg, "MMULT requires 2 arguments"))));
         }
         // RPN: array2 array1 MMULT
-        tArrayValue wA;
-        tArrayValue wB;
+        tVariantArray wA;
+        tVariantArray wB;
         if (!StackElemToArray(wArgs[1], wA) || !StackElemToArray(wArgs[0], wB) ||
             wA.Count() <= 0 || wB.Count() <= 0) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
         }
-        if (wA.m_Cols != wB.m_Rows) {
+        if (wA.Cols() != wB.Rows()) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, "MMULT: incompatible dimensions"))));
         }
-        tArrayValue* wOut = new tArrayValue(wA.m_Rows, wB.m_Cols);
-        for (tIndex i = 0; i < wA.m_Rows; ++i) {
-            for (tIndex j = 0; j < wB.m_Cols; ++j) {
+        tVariantArray* wOut = new tVariantArray(wA.Rows(), wB.Cols());
+        for (tIndex i = 0; i < wA.Rows(); ++i) {
+            for (tIndex j = 0; j < wB.Cols(); ++j) {
                 tDouble wSum = 0.0;
                 tBool wHasError = false;
                 tVariant wErr;
-                for (tIndex k = 0; k < wA.m_Cols; ++k) {
+                for (tIndex k = 0; k < wA.Cols(); ++k) {
                     const tVariant& wAv = wA.At(i, k);
                     const tVariant& wBv = wB.At(k, j);
                     if (wAv.IsError()) { wErr = wAv; wHasError = true; break; }
@@ -1016,7 +1016,7 @@ namespace SkSpreadSheet {
         if (!MatrixInverse(std::move(wMat), wN, wInv)) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_num, ""))));
         }
-        tArrayValue* wOut = new tArrayValue(wN, wN);
+        tVariantArray* wOut = new tVariantArray(wN, wN);
         for (tIndex r = 0; r < wN; ++r) {
             for (tIndex c = 0; c < wN; ++c) {
                 const tDouble wV = wInv[static_cast<size_t>(r) * wN + c];
@@ -1041,7 +1041,7 @@ namespace SkSpreadSheet {
         }
         std::reverse(wArgs.begin(), wArgs.end());
 
-        tArrayValue wSource;
+        tVariantArray wSource;
         if (!StackElemToArray(wArgs[0], wSource) || wSource.Count() <= 0) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
         }
@@ -1073,14 +1073,14 @@ namespace SkSpreadSheet {
         };
 
         if (wScanByCol) {
-            for (tIndex c = 0; c < wSource.m_Cols; ++c) {
-                for (tIndex r = 0; r < wSource.m_Rows; ++r) {
+            for (tIndex c = 0; c < wSource.Cols(); ++c) {
+                for (tIndex r = 0; r < wSource.Rows(); ++r) {
                     wPush(wSource.At(r, c));
                 }
             }
         } else {
-            for (tIndex r = 0; r < wSource.m_Rows; ++r) {
-                for (tIndex c = 0; c < wSource.m_Cols; ++c) {
+            for (tIndex r = 0; r < wSource.Rows(); ++r) {
+                for (tIndex c = 0; c < wSource.Cols(); ++c) {
                     wPush(wSource.At(r, c));
                 }
             }
@@ -1090,14 +1090,14 @@ namespace SkSpreadSheet {
             return(tStackElem(tVariant(tClassError(tTypeError::t_calc, ""))));
         }
 
-        tArrayValue* wOut = nullptr;
+        tVariantArray* wOut = nullptr;
         if (m_ToCol) {
-            wOut = new tArrayValue(static_cast<tIndex>(wFlat.size()), 1);
+            wOut = new tVariantArray(static_cast<tIndex>(wFlat.size()), 1);
             for (tSize i = 0; i < wFlat.size(); ++i) {
                 wOut->At(static_cast<tIndex>(i), 0) = wFlat[i];
             }
         } else {
-            wOut = new tArrayValue(1, static_cast<tIndex>(wFlat.size()));
+            wOut = new tVariantArray(1, static_cast<tIndex>(wFlat.size()));
             for (tSize i = 0; i < wFlat.size(); ++i) {
                 wOut->At(0, static_cast<tIndex>(i)) = wFlat[i];
             }
@@ -1116,13 +1116,13 @@ namespace SkSpreadSheet {
         }
         std::reverse(wArgs.begin(), wArgs.end());
 
-        tArrayValue wSource;
+        tVariantArray wSource;
         if (!StackElemToArray(wArgs[0], wSource) || wSource.Count() <= 0) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
         }
 
-        const tInt wDim = m_ByCol ? static_cast<tInt>(wSource.m_Cols)
-                                  : static_cast<tInt>(wSource.m_Rows);
+        const tInt wDim = m_ByCol ? static_cast<tInt>(wSource.Cols())
+                                  : static_cast<tInt>(wSource.Rows());
         std::vector<tIndex> wPicks;
         wPicks.reserve(wArgs.size() - 1);
         for (tSize i = 1; i < wArgs.size(); ++i) {
@@ -1140,18 +1140,18 @@ namespace SkSpreadSheet {
             wPicks.push_back(static_cast<tIndex>(wIdx - 1));
         }
 
-        tArrayValue* wOut = nullptr;
+        tVariantArray* wOut = nullptr;
         if (m_ByCol) {
-            wOut = new tArrayValue(wSource.m_Rows, static_cast<tIndex>(wPicks.size()));
+            wOut = new tVariantArray(wSource.Rows(), static_cast<tIndex>(wPicks.size()));
             for (tSize k = 0; k < wPicks.size(); ++k) {
-                for (tIndex r = 0; r < wSource.m_Rows; ++r) {
+                for (tIndex r = 0; r < wSource.Rows(); ++r) {
                     wOut->At(r, static_cast<tIndex>(k)) = wSource.At(r, wPicks[k]);
                 }
             }
         } else {
-            wOut = new tArrayValue(static_cast<tIndex>(wPicks.size()), wSource.m_Cols);
+            wOut = new tVariantArray(static_cast<tIndex>(wPicks.size()), wSource.Cols());
             for (tSize k = 0; k < wPicks.size(); ++k) {
-                for (tIndex c = 0; c < wSource.m_Cols; ++c) {
+                for (tIndex c = 0; c < wSource.Cols(); ++c) {
                     wOut->At(static_cast<tIndex>(k), c) = wSource.At(wPicks[k], c);
                 }
             }
@@ -1170,13 +1170,13 @@ namespace SkSpreadSheet {
         }
         std::reverse(wArgs.begin(), wArgs.end());
 
-        tArrayValue wSource;
+        tVariantArray wSource;
         if (!StackElemToArray(wArgs[0], wSource) || wSource.Count() <= 0) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
         }
 
-        const tInt wSrcRows = static_cast<tInt>(wSource.m_Rows);
-        const tInt wSrcCols = static_cast<tInt>(wSource.m_Cols);
+        const tInt wSrcRows = static_cast<tInt>(wSource.Rows());
+        const tInt wSrcCols = static_cast<tInt>(wSource.Cols());
 
         // Omitted args become 0 via PushEmptyFunctionArg; treat non-positive as "keep source".
         tInt wOutRows = wSrcRows;
@@ -1211,7 +1211,7 @@ namespace SkSpreadSheet {
             }
         }
 
-        tArrayValue* wOut = new tArrayValue(static_cast<tIndex>(wOutRows),
+        tVariantArray* wOut = new tVariantArray(static_cast<tIndex>(wOutRows),
                                             static_cast<tIndex>(wOutCols));
         for (tInt r = 0; r < wOutRows; ++r) {
             for (tInt c = 0; c < wOutCols; ++c) {
@@ -1237,12 +1237,12 @@ namespace SkSpreadSheet {
         }
         std::reverse(wArgs.begin(), wArgs.end());
 
-        tArrayValue wSource;
+        tVariantArray wSource;
         if (!StackElemToArray(wArgs[0], wSource) || wSource.Count() <= 0) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
         }
         // Excel requires a row or column vector.
-        if (wSource.m_Rows != 1 && wSource.m_Cols != 1) {
+        if (wSource.Rows() != 1 && wSource.Cols() != 1) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
         }
 
@@ -1260,12 +1260,12 @@ namespace SkSpreadSheet {
 
         std::vector<tVariant> wElems;
         wElems.reserve(static_cast<size_t>(wSource.Count()));
-        if (wSource.m_Rows == 1) {
-            for (tIndex c = 0; c < wSource.m_Cols; ++c) {
+        if (wSource.Rows() == 1) {
+            for (tIndex c = 0; c < wSource.Cols(); ++c) {
                 wElems.push_back(wSource.At(0, c));
             }
         } else {
-            for (tIndex r = 0; r < wSource.m_Rows; ++r) {
+            for (tIndex r = 0; r < wSource.Rows(); ++r) {
                 wElems.push_back(wSource.At(r, 0));
             }
         }
@@ -1291,7 +1291,7 @@ namespace SkSpreadSheet {
             }
         }
 
-        tArrayValue* wOut = new tArrayValue(wOutRows, wOutCols);
+        tVariantArray* wOut = new tVariantArray(wOutRows, wOutCols);
         tInt wIdx = 0;
         if (m_ByRow) {
             for (tIndex r = 0; r < wOutRows; ++r) {
@@ -1320,7 +1320,7 @@ namespace SkSpreadSheet {
         }
         std::reverse(wArgs.begin(), wArgs.end());
 
-        tArrayValue wSource;
+        tVariantArray wSource;
         if (!StackElemToArray(wArgs[0], wSource) || wSource.Count() <= 0) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
         }
@@ -1331,15 +1331,15 @@ namespace SkSpreadSheet {
         }
         const tBool wHasCols = (wArgs.size() == 3);
         // TAKE defaults omitted cols to "all columns"; DROP defaults omitted to 0 (drop none).
-        tInt wColsArg = m_Drop ? 0 : static_cast<tInt>(wSource.m_Cols);
+        tInt wColsArg = m_Drop ? 0 : static_cast<tInt>(wSource.Cols());
         if (wHasCols) {
             if (!StackElemToInt(wArgs[2], wColsArg)) {
                 return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
             }
         }
 
-        const tInt wSrcRows = static_cast<tInt>(wSource.m_Rows);
-        const tInt wSrcCols = static_cast<tInt>(wSource.m_Cols);
+        const tInt wSrcRows = static_cast<tInt>(wSource.Rows());
+        const tInt wSrcCols = static_cast<tInt>(wSource.Cols());
         tInt wRowStart = 0;
         tInt wColStart = 0;
         tInt wOutRows = 0;
@@ -1394,7 +1394,7 @@ namespace SkSpreadSheet {
             return(tStackElem(tVariant(tClassError(tTypeError::t_calc, ""))));
         }
 
-        tArrayValue* wOut = new tArrayValue(static_cast<tIndex>(wOutRows), static_cast<tIndex>(wOutCols));
+        tVariantArray* wOut = new tVariantArray(static_cast<tIndex>(wOutRows), static_cast<tIndex>(wOutCols));
         for (tInt r = 0; r < wOutRows; ++r) {
             for (tInt c = 0; c < wOutCols; ++c) {
                 wOut->At(static_cast<tIndex>(r), static_cast<tIndex>(c)) =
@@ -1414,21 +1414,21 @@ namespace SkSpreadSheet {
         }
         std::reverse(wArgs.begin(), wArgs.end());
 
-        std::vector<tArrayValue> wArrays;
+        std::vector<tVariantArray> wArrays;
         wArrays.reserve(wArgs.size());
         tIndex wOutRows = 0;
         tIndex wOutCols = 0;
         for (const tStackElem& wArg : wArgs) {
-            tArrayValue wArr;
+            tVariantArray wArr;
             if (!StackElemToArray(wArg, wArr) || wArr.Count() <= 0) {
                 return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
             }
             if (m_Horizontal) {
-                if (wArr.m_Rows > wOutRows) wOutRows = wArr.m_Rows;
-                wOutCols += wArr.m_Cols;
+                if (wArr.Rows() > wOutRows) wOutRows = wArr.Rows();
+                wOutCols += wArr.Cols();
             } else {
-                if (wArr.m_Cols > wOutCols) wOutCols = wArr.m_Cols;
-                wOutRows += wArr.m_Rows;
+                if (wArr.Cols() > wOutCols) wOutCols = wArr.Cols();
+                wOutRows += wArr.Rows();
             }
             wArrays.push_back(std::move(wArr));
         }
@@ -1437,28 +1437,28 @@ namespace SkSpreadSheet {
         }
 
         const tVariant wNa(tClassError(tTypeError::t_na, ""));
-        tArrayValue* wOut = new tArrayValue(wOutRows, wOutCols);
+        tVariantArray* wOut = new tVariantArray(wOutRows, wOutCols);
         if (m_Horizontal) {
             tIndex wColOffset = 0;
-            for (const tArrayValue& wArr : wArrays) {
+            for (const tVariantArray& wArr : wArrays) {
                 for (tIndex r = 0; r < wOutRows; ++r) {
-                    for (tIndex c = 0; c < wArr.m_Cols; ++c) {
+                    for (tIndex c = 0; c < wArr.Cols(); ++c) {
                         wOut->At(r, wColOffset + c) =
-                            (r < wArr.m_Rows) ? wArr.At(r, c) : wNa;
+                            (r < wArr.Rows()) ? wArr.At(r, c) : wNa;
                     }
                 }
-                wColOffset += wArr.m_Cols;
+                wColOffset += wArr.Cols();
             }
         } else {
             tIndex wRowOffset = 0;
-            for (const tArrayValue& wArr : wArrays) {
-                for (tIndex r = 0; r < wArr.m_Rows; ++r) {
+            for (const tVariantArray& wArr : wArrays) {
+                for (tIndex r = 0; r < wArr.Rows(); ++r) {
                     for (tIndex c = 0; c < wOutCols; ++c) {
                         wOut->At(wRowOffset + r, c) =
-                            (c < wArr.m_Cols) ? wArr.At(r, c) : wNa;
+                            (c < wArr.Cols()) ? wArr.At(r, c) : wNa;
                     }
                 }
-                wRowOffset += wArr.m_Rows;
+                wRowOffset += wArr.Rows();
             }
         }
         return(tStackElem(wOut));
@@ -1475,38 +1475,38 @@ namespace SkSpreadSheet {
         }
         std::reverse(wArgs.begin(), wArgs.end());
 
-        tArrayValue wSource;
+        tVariantArray wSource;
         if (!StackElemToArray(wArgs[0], wSource) || wSource.Count() <= 0) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
         }
 
         struct tSortKey {
-            tArrayValue m_Keys; // flattened to length == source rows
+            tVariantArray m_Keys; // flattened to length == source rows
             tBool m_Descending = false;
         };
         std::vector<tSortKey> wSortKeys;
 
         size_t wI = 1;
         while (wI < wArgs.size()) {
-            tArrayValue wBy;
+            tVariantArray wBy;
             if (!StackElemToArray(wArgs[wI], wBy) || wBy.Count() <= 0) {
                 return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
             }
             ++wI;
 
             // by_array must be a vector whose length equals the number of rows.
-            const tBool wIsCol = (wBy.m_Cols == 1);
-            const tBool wIsRow = (wBy.m_Rows == 1);
+            const tBool wIsCol = (wBy.Cols() == 1);
+            const tBool wIsRow = (wBy.Rows() == 1);
             if (!wIsCol && !wIsRow) {
                 return(tStackElem(tVariant(tClassError(tTypeError::t_value, "SORTBY: by_array must be a single row or column"))));
             }
-            const tIndex wKeyLen = wIsCol ? wBy.m_Rows : wBy.m_Cols;
-            if (wKeyLen != wSource.m_Rows) {
+            const tIndex wKeyLen = wIsCol ? wBy.Rows() : wBy.Cols();
+            if (wKeyLen != wSource.Rows()) {
                 return(tStackElem(tVariant(tClassError(tTypeError::t_value, "SORTBY: by_array length must match array rows"))));
             }
 
             tSortKey wKey;
-            wKey.m_Keys = tArrayValue(wKeyLen, 1);
+            wKey.m_Keys = tVariantArray(wKeyLen, 1);
             for (tIndex k = 0; k < wKeyLen; ++k) {
                 wKey.m_Keys.At(k, 0) = wIsCol ? wBy.At(k, 0) : wBy.At(0, k);
             }
@@ -1543,13 +1543,13 @@ namespace SkSpreadSheet {
             return(false);
         };
 
-        std::vector<tIndex> wOrder(static_cast<size_t>(wSource.m_Rows));
-        for (tIndex i = 0; i < wSource.m_Rows; ++i) wOrder[i] = i;
+        std::vector<tIndex> wOrder(static_cast<size_t>(wSource.Rows()));
+        for (tIndex i = 0; i < wSource.Rows(); ++i) wOrder[i] = i;
         std::stable_sort(wOrder.begin(), wOrder.end(), wLess);
 
-        tArrayValue* wOut = new tArrayValue(wSource.m_Rows, wSource.m_Cols);
-        for (tIndex r = 0; r < wSource.m_Rows; ++r) {
-            for (tIndex c = 0; c < wSource.m_Cols; ++c) {
+        tVariantArray* wOut = new tVariantArray(wSource.Rows(), wSource.Cols());
+        for (tIndex r = 0; r < wSource.Rows(); ++r) {
+            for (tIndex c = 0; c < wSource.Cols(); ++c) {
                 wOut->At(r, c) = wSource.At(wOrder[r], c);
             }
         }

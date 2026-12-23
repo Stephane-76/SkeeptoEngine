@@ -1511,6 +1511,10 @@ namespace SkSpreadSheet {
 	}
 
 	tBool tWorkBook::CellValue(tCell* sCell, tVariant& sVariant, tBool sCalculate) {
+        // Arrays are not typed into a cell. Attributes are the write path.
+        if (sVariant.IsArray() && (sCell->Type() != tTypeItem::t_Attribute)) {
+            return(false);
+        }
         tString wHeaderError;
         if (!tRangeData::ValidateHeaderCellValue(this, sCell->Sheet(), sCell->RowIndex(), sCell->ColIndex(),
                                                  sVariant, &wHeaderError)) {

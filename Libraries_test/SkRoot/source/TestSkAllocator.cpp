@@ -61,6 +61,45 @@ void TestSkAllocator::TestAllocator() {
  	delete(wNew);
 }
 
+void TestSkAllocator::TestIsAllocated() {
+	// Small tracks (4 elements) so that the six elements below span two tracks.
+	typedef tAllocator<tTestAllocator, tAllocatorRef, 4> tSmallAllocator;
+	tSmallAllocator wAllocator;
+	tAllocatorRef wRef[6];
+	tTestAllocator* wElem[6];
+	for (tInt wIndex = 0; wIndex < 6; wIndex++) {
+		tie(wRef[wIndex], wElem[wIndex]) = wAllocator.Alloc();
+		CPPUNIT_ASSERT_MESSAGE("live element", wAllocator.IsAllocated(wElem[wIndex]));
+	}
+
+	// Pointers that are not elements of the allocator.
+	CPPUNIT_ASSERT_MESSAGE("nullptr", !wAllocator.IsAllocated(nullptr));
+	tTestAllocator wOutside;
+	CPPUNIT_ASSERT_MESSAGE("object outside the allocator", !wAllocator.IsAllocated(&wOutside));
+	const tTestAllocator* wInsideSlot =
+		reinterpret_cast<const tTestAllocator*>(reinterpret_cast<const tChar*>(wElem[0]) + 1);
+	CPPUNIT_ASSERT_MESSAGE("address inside a slot", !wAllocator.IsAllocated(wInsideSlot));
+
+	// Deleted element of a track that stays alive: the slot is empty.
+	CPPUNIT_ASSERT(wAllocator.Delete(wRef[1]));
+	CPPUNIT_ASSERT_MESSAGE("deleted element", !wAllocator.IsAllocated(wElem[1]));
+	CPPUNIT_ASSERT_MESSAGE("neighbor of a deleted element", wAllocator.IsAllocated(wElem[0]) && wAllocator.IsAllocated(wElem[2]));
+
+	// Deleting every element of the second track frees the track: the pointers are dangling and
+	// must be rejected without being read.
+	CPPUNIT_ASSERT(wAllocator.Delete(wRef[4]));
+	CPPUNIT_ASSERT_MESSAGE("last element of a track", wAllocator.IsAllocated(wElem[5]));
+	CPPUNIT_ASSERT(wAllocator.Delete(wRef[5]));
+	CPPUNIT_ASSERT_MESSAGE("element of a freed track", !wAllocator.IsAllocated(wElem[4]) && !wAllocator.IsAllocated(wElem[5]));
+	CPPUNIT_ASSERT_MESSAGE("first track untouched", wAllocator.IsAllocated(wElem[3]));
+
+	// A new allocation is live again.
+	tAllocatorRef wNewRef;
+	tTestAllocator* wNewElem;
+	tie(wNewRef, wNewElem) = wAllocator.Alloc();
+	CPPUNIT_ASSERT_MESSAGE("new element", wAllocator.IsAllocated(wNewElem));
+}
+
 void TestSkAllocator::setUp() {
 	m_Application = tApplication::Instance();
 };

@@ -2243,8 +2243,13 @@ namespace SkSpreadSheet {
                 tColRowCellRange* wColRowCellRange = m_Sheet->ColRowCellRange();
                 //* Erase Range
                 for (auto wItem : *wConditionalKey->VectorRange()) {
+                    // The vector may still hold ranges already deleted (row/column delete, or an earlier
+                    // turn of this loop): test the address before reading anything through it.
+                    if (!wColRowCellRange->IsLiveRange(wItem)) {
+                        continue;
+                    }
                     tRange* wRange=wItem->Range();
-                    if (wRange == nullptr || wColRowCellRange->IsDeletedRange(wRange->AllocatorRef())) {
+                    if (wRange == nullptr) {
                         continue;
                     }
                     // Remove Element with  wConditionalFormat->Type( in tRangeConditionnalFormat
@@ -2314,8 +2319,13 @@ namespace SkSpreadSheet {
                 tColRowCellRange* wColRowCellRange = m_Sheet->ColRowCellRange();
                 //* Lopp on range for remove conditional format on range
                 for (auto wItem : *wConditionalKey->VectorRange()) {
+                    // The vector may still hold ranges already deleted with the rows/columns of the
+                    // delete area: test the address before reading anything through it.
+                    if (!wColRowCellRange->IsLiveRange(wItem)) {
+                        continue;
+                    }
                     tRange* wRange=wItem->Range();
-                    if (wRange == nullptr || wColRowCellRange->IsDeletedRange(wRange->AllocatorRef())) {
+                    if (wRange == nullptr) {
                         continue;
                     }
                     
@@ -2329,8 +2339,12 @@ namespace SkSpreadSheet {
                 if (wRaz) {
                     //* Lopp on range for remove conditional format on range
                     for (auto wItem : *wConditionalKey->VectorRange()) {
+                        // Same stale-pointer guard as above (this loop deletes ranges too).
+                        if (!wColRowCellRange->IsLiveRange(wItem)) {
+                            continue;
+                        }
                         tRange* wRange=wItem->Range();
-                        if (wRange == nullptr || wColRowCellRange->IsDeletedRange(wRange->AllocatorRef())) {
+                        if (wRange == nullptr) {
                             continue;
                         }
                         
@@ -2367,7 +2381,22 @@ namespace SkSpreadSheet {
                 return(wConditionalFormat);
             }
         }
+        // After insert/delete the live range ref can differ from the stored KeyString.
+        for (tConditionalFormat* wConditionalFormat : m_VectoConditionalFormat) {
+            if ((wConditionalFormat->Type() == sType) && (wConditionalFormat->Ref() == sRef)) {
+                return(wConditionalFormat);
+            }
+        }
         return(nullptr);
+    }
+
+    void tConditionalFormatContainer::RefreshKeys() {
+        for (tConditionalFormat* wConditionalFormat : m_VectoConditionalFormat) {
+            if (wConditionalFormat != nullptr) {
+                wConditionalFormat->KeyString(KeyStyleRef(wConditionalFormat->Type(), wConditionalFormat->Ref()));
+            }
+        }
+        std::sort(m_VectoConditionalFormat.begin(), m_VectoConditionalFormat.end(), tComparatorConditionalFormat());
     }
 
     

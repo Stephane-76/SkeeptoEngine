@@ -28,6 +28,8 @@ namespace SkSpreadSheet {
         tMapAllocatorRefJsonPayLoad	m_MapRef;
         //! External JSON payload attached to cells (by allocator ref)
         tMapCellJson        m_MapCellJson;
+        //! Next numeric suffix tried for a class base name.
+        std::unordered_map<tString, tSize> m_NextIndex;
 
         tColRowCellRange*   m_ColRowCellRange;
     public:

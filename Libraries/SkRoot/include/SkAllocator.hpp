@@ -13,6 +13,7 @@
 #define SkAllocator_hpp
 
 #include <stdlib.h>
+#include <cstdint>
 #include <tuple>
 #include <vector>
 #include "../include/SkTypes.hpp"
@@ -170,6 +171,23 @@ namespace SkRoot {
 			}
             return(m_Enreg[sIndex].m_Empty);
         }
+
+		/// @brief Tell whether a pointer designates a live element of this track.
+		///        Only the address is used: the pointed memory is never read, so the pointer may be stale.
+		/// @param[in] sElem Pointer to test
+		/// @return True if sElem is the address of an element of this track that is not empty
+		SkInline tBool IsAllocated(const T* sElem) const {
+			const uintptr_t wAddress = reinterpret_cast<uintptr_t>(sElem);
+			const uintptr_t wFirst = reinterpret_cast<uintptr_t>(&(m_Enreg[0].m_Elem));
+			if ((wAddress < wFirst) || (wAddress - wFirst >= sizeof(m_Enreg))) {
+				return(false);
+			}
+			const uintptr_t wOffset = wAddress - wFirst;
+			if (wOffset % sizeof(tAllocatorEnreg<T>) != 0) {
+				return(false);
+			}
+			return(!m_Enreg[wOffset / sizeof(tAllocatorEnreg<T>)].m_Empty);
+		}
 
 		SkInline tBool Empty() const { return(m_NbElem == 0); }
 
@@ -392,6 +410,24 @@ namespace SkRoot {
 				return(true);
 			}
             return(m_AllocatorTrack[wTrackIndex]->IsNullptr(wIndex));
+        }
+
+        /// @brief Tell whether a pointer designates a live element of this allocator.
+        ///        The pointed memory is never read, so the test is safe on a stale pointer (element deleted,
+        ///        track freed). It cannot tell a reused slot from the original element: a slot that was
+        ///        deleted and allocated again is reported as live.
+        /// @param[in] sElem Pointer to test
+        /// @return True if sElem is the address of a live element
+        tBool IsAllocated(const T* sElem) const {
+            if (sElem == nullptr) {
+                return(false);
+            }
+            for (const auto wTrack : m_AllocatorTrack) {
+                if ((wTrack != nullptr) && wTrack->IsAllocated(sElem)) {
+                    return(true);
+                }
+            }
+            return(false);
         }
 
 		/// @brief Return the number of elements

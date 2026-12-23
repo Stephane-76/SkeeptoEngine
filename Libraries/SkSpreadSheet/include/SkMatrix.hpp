@@ -70,9 +70,16 @@ namespace SkSpreadSheet {
         /// @return     tIndex
         tIndex Width();
 
-        /// @brief      Excel-style broadcast output size for two operand matrices (height/width; 1 repeats).
-        /// @return     false if shapes are incompatible
-        static tBool BroadcastResultSize(tIndex h1, tIndex w1, tIndex h2, tIndex w2, tIndex& outH, tIndex& outW);
+        /// @brief      Excel-style output size of an element-wise operation on two operand matrices.
+        ///             On each dimension a size of 1 repeats; sizes that cannot be broadcast keep the larger one
+        ///             (the result cells one operand does not cover are #N/A, see OperandCovers).
+        /// @return     false only when an operand is empty
+        static tBool ResultSize(tIndex sHeight1, tIndex sWidth1, tIndex sHeight2, tIndex sWidth2,
+                                tIndex& sOutHeight, tIndex& sOutWidth);
+
+        /// @brief      True if an operand of sHeight x sWidth has a value for the result cell (sRow, sCol):
+        ///             a dimension of size 1 covers the whole result, any other size stops at its own extent.
+        static tBool OperandCovers(tIndex sHeight, tIndex sWidth, tIndex sRow, tIndex sCol);
 
         /// @brief True if spill may write into destRect: blank cells, the formula origin, or MatExtend cells owned by sOrigin.
         /// @param sLogicalSpillRectBeforeClamp If non-null, logical result rect before ClampResultRectToArrayFormulaOutput; when

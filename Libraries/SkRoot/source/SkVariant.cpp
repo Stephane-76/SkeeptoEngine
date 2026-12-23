@@ -61,6 +61,9 @@ namespace SkRoot {
             case tVariantType::t_class :
                 return("class");
                 break;
+            case tVariantType::t_array :
+                return("array");
+                break;
         }
         return("");
     }
@@ -73,6 +76,7 @@ namespace SkRoot {
         if (sVariantType=="error") return(tVariantType::t_error);
         if (sVariantType=="date") return(tVariantType::t_date);
         if (sVariantType=="class") return(tVariantType::t_class);
+        if (sVariantType=="array") return(tVariantType::t_array);
         return(tVariantType::t_null);
     }
 
@@ -103,7 +107,22 @@ namespace SkRoot {
 				m_Union.m_Class = sVariant.m_Union.m_Class;
 			}
 		}
+		break;
+		case tVariantType::t_array:
+			if (sVariant.m_Union.m_Array != nullptr) {
+				m_Union.m_Array = new tVariantArray(*sVariant.m_Union.m_Array);
+			} else {
+				m_Union.m_Array = nullptr;
+			}
+			break;
 		}
+	}
+
+	// The moved-from variant is left null: its payload now belongs to this one, nothing is cloned.
+	tVariant::tVariant(tVariant&& sVariant) noexcept
+		: tClass(), m_Type(sVariant.m_Type), m_Extra(sVariant.m_Extra), m_Union(sVariant.m_Union) {
+		sVariant.m_Type = tVariantType::t_null;
+		sVariant.m_Union = tVariant_Union();
 	}
 
 	tVariant::tVariant(tInt sValue) : tClass(), m_Extra(-1) { m_Type = tVariantType::t_int;  m_Union.m_Int = sValue; }
@@ -118,6 +137,16 @@ namespace SkRoot {
 #endif
 	//#endif
 	tVariant::tVariant(tVirtualClass* sValue) : tClass(), m_Extra(-1) { m_Type = tVariantType::t_class;  m_Union.m_Class = sValue->Clone(); }
+	tVariant::tVariant(const tVariantArray& sValue) : tClass(), m_Extra(-1) {
+		m_Type = tVariantType::t_array;
+		m_Union.m_Array = new tVariantArray(sValue);
+		m_Union.m_Array->RejectNested();
+	}
+	tVariant::tVariant(tVariantArray&& sValue) : tClass(), m_Extra(-1) {
+		m_Type = tVariantType::t_array;
+		m_Union.m_Array = new tVariantArray(std::move(sValue));
+		m_Union.m_Array->RejectNested();
+	}
 
 	tVariant::~tVariant() {
 		Clear();
@@ -137,6 +166,10 @@ namespace SkRoot {
             }
             m_Union.m_Class = nullptr;
             break;
+		case tVariantType::t_array:
+			delete(m_Union.m_Array);
+			m_Union.m_Array = nullptr;
+			break;
 		default: break;
 		}
 		m_Type = tVariantType::t_null;
@@ -162,34 +195,57 @@ namespace SkRoot {
             tVirtualClass* wClass=m_Union.m_Class;
             wStream <<  wClass->ClassName(); break;
         }
+		case tVariantType::t_array: {
+			if (m_Union.m_Array != nullptr) {
+				wStream << "{" << m_Union.m_Array->Rows() << "x" << m_Union.m_Array->Cols() << "}";
+			}
+			break;
+		}
 		}
 		return(wStream.str());
 	}
 
 	void tVariant::Assign(const tVariant& sVariant) {
-		Clear();
-		m_Type = sVariant.m_Type;
-		m_Extra = sVariant.m_Extra;
+		if (this == &sVariant) {
+			return;
+		}
+		// Build the new payload before Clear(): the source may live inside what this
+		// variant owns (a cell of its own array), and Clear() would destroy it first.
+		tVariantType wType = sVariant.m_Type;
+		const tShort wExtra = sVariant.m_Extra;
+		tVariant_Union wUnion = tVariant_Union();
 		switch (sVariant.m_Type) {
-		case tVariantType::t_null: m_Type = tVariantType::t_null; break;
-		case tVariantType::t_int: m_Union.m_Int = sVariant.m_Union.m_Int; break;
-		case tVariantType::t_bool: m_Union.m_Bool = sVariant.m_Union.m_Bool; break;
-		case tVariantType::t_double: m_Union.m_Double = sVariant.m_Union.m_Double; break;
-		case tVariantType::t_string: m_Union.m_String = new tSharedString(*sVariant.m_Union.m_String); break;
-		case tVariantType::t_error: m_Union.m_Error = new tClassError(*sVariant.m_Union.m_Error); break;
-		case tVariantType::t_date: m_Union.m_Date = sVariant.m_Union.m_Date; break;
+		case tVariantType::t_null: break;
+		case tVariantType::t_int: wUnion.m_Int = sVariant.m_Union.m_Int; break;
+		case tVariantType::t_bool: wUnion.m_Bool = sVariant.m_Union.m_Bool; break;
+		case tVariantType::t_double: wUnion.m_Double = sVariant.m_Union.m_Double; break;
+		case tVariantType::t_string: wUnion.m_String = new tSharedString(*sVariant.m_Union.m_String); break;
+		case tVariantType::t_error: wUnion.m_Error = new tClassError(*sVariant.m_Union.m_Error); break;
+		case tVariantType::t_date: wUnion.m_Date = sVariant.m_Union.m_Date; break;
 		case tVariantType::t_class: {
 			if (sVariant.m_Union.m_Class != nullptr) {
 				if (sVariant.m_Union.m_Class->IsCopy()) {
-					m_Union.m_Class = sVariant.m_Union.m_Class->Clone();
+					wUnion.m_Class = sVariant.m_Union.m_Class->Clone();
 				} else {
-					m_Union.m_Class = sVariant.m_Union.m_Class;
+					wUnion.m_Class = sVariant.m_Union.m_Class;
 				}
 			} else {
-                m_Type=tVariantType::t_null;
+				wType = tVariantType::t_null;
 			}
 		}
+		break;
+		case tVariantType::t_array:
+			if (sVariant.m_Union.m_Array != nullptr) {
+				wUnion.m_Array = new tVariantArray(*sVariant.m_Union.m_Array);
+			} else {
+				wUnion.m_Array = nullptr;
+			}
+			break;
 		}
+		Clear();
+		m_Type = wType;
+		m_Extra = wExtra;
+		m_Union = wUnion;
 	}
     
     
@@ -278,6 +334,39 @@ namespace SkRoot {
 		}
 	}
 
+	void tVariant::SetArray(tIndex sRows, tIndex sCols) {
+		Clear();
+		m_Type = tVariantType::t_array;
+		m_Union.m_Array = new tVariantArray(sRows, sCols);
+	}
+
+	void tVariant::SetArray(const tVariantArray& sValue) {
+		// Copy before Clear(): the source may be the array this variant already owns.
+		tVariantArray* wArray = new tVariantArray(sValue);
+		wArray->RejectNested();
+		Clear();
+		m_Type = tVariantType::t_array;
+		m_Union.m_Array = wArray;
+	}
+
+	void tVariant::SetArray(tVariantArray&& sValue) {
+		// Take the cells before Clear(): the source may be the array this variant already owns.
+		tVariantArray* wArray = new tVariantArray(std::move(sValue));
+		wArray->RejectNested();
+		Clear();
+		m_Type = tVariantType::t_array;
+		m_Union.m_Array = wArray;
+	}
+
+	tVariantArray* tVariant::Array() const {
+		if (m_Type == tVariantType::t_array) {
+			return(m_Union.m_Array);
+		}
+		else {
+			throw(tExceptionBadType("tVariant not array"));
+		}
+	}
+
 	tShort tVariant::Extra() const { return(m_Extra); }
 	void tVariant::Extra(tShort sValue) { m_Extra = sValue; }
 
@@ -290,6 +379,7 @@ namespace SkRoot {
     tBool tVariant::IsDate() const { return(m_Type==tVariantType::t_date); }
 
     tBool tVariant::IsClass() const { return(m_Type==tVariantType::t_class); }
+    tBool tVariant::IsArray() const { return(m_Type==tVariantType::t_array); }
 
     tBool tVariant::IsNumeric() const { return((m_Type==tVariantType::t_int) || (m_Type==tVariantType::t_double)); }
     tBool tVariant::IsNumericOrNull() const {
@@ -510,6 +600,7 @@ namespace SkRoot {
             break;
         }
         case tVariantType::t_class: wStream << "Class"; break;
+        case tVariantType::t_array: wStream << Str(); break;
         }
         return(wStream.str());
     }
@@ -561,6 +652,7 @@ namespace SkRoot {
             break;
         }
         case tVariantType::t_class: wStream << "Error Class"; break;
+        case tVariantType::t_array: wStream << Str(); break;
         }
         return(wStream.str());
     }
@@ -576,7 +668,8 @@ namespace SkRoot {
 		case tVariantType::t_string: sWriter->String("s"); break;
 		case tVariantType::t_error: sWriter->String("e"); break;
 		case tVariantType::t_date: sWriter->String("da"); break;
-		case tVariantType::t_class: sWriter->String("c"); break; 
+		case tVariantType::t_class: sWriter->String("c"); break;
+		case tVariantType::t_array: sWriter->String("a"); break;
 		}
 		sWriter->Key("v");
 		switch (Type()) {
@@ -613,6 +706,14 @@ namespace SkRoot {
                     }
                 }
                 sWriter->EndObject();
+			}
+			break;
+		}
+		case tVariantType::t_array: {
+			if (m_Union.m_Array != nullptr) {
+				m_Union.m_Array->Json(sWriter);
+			} else {
+				sWriter->Null();
 			}
 			break;
 		}
@@ -672,6 +773,7 @@ namespace SkRoot {
 		if (wTypeStr == "e") wType = tVariantType::t_error;
 		if (wTypeStr == "da") wType = tVariantType::t_date;
 		if (wTypeStr == "c") wType = tVariantType::t_class;
+		if (wTypeStr == "a") wType = tVariantType::t_array;
 
 		const Value& wValue = sValue["v"];
 
@@ -705,6 +807,14 @@ namespace SkRoot {
 		case SkRoot::tVariantType::t_class:
 			JsonClass(wValue);
 			break;
+		case SkRoot::tVariantType::t_array: {
+			tVariantArray wArray;
+			if (wValue.IsObject()) {
+				wArray.Json(wValue);
+			}
+			SetArray(std::move(wArray));
+			break;
+		}
 		default:
 			break;
 		}
@@ -725,6 +835,7 @@ namespace SkRoot {
         case tVariantType::t_error: sWriter->String("e"); break;
         case tVariantType::t_date: sWriter->String("da"); break;
         case tVariantType::t_class: sWriter->String("c"); break;
+        case tVariantType::t_array: sWriter->String("a"); break;
         }
         sWriter->Key("c_v");
         switch (Type()) {
@@ -763,10 +874,40 @@ namespace SkRoot {
             }
             break;
         }
+        case tVariantType::t_array: {
+            if (m_Union.m_Array != nullptr) {
+                m_Union.m_Array->JsonJavaScript(sWriter);
+            } else {
+                sWriter->Null();
+            }
+            break;
+        }
         }
     }
 
-	tVariant tVariant::operator = (const tVariant& sVariant) { Assign(sVariant);  return(*this);  }
+	tVariant& tVariant::operator = (const tVariant& sVariant) { Assign(sVariant);  return(*this);  }
+
+	tVariant& tVariant::operator = (tVariant&& sVariant) noexcept {
+		if (this == &sVariant) {
+			return(*this);
+		}
+		// Take the payload before Clear(): the source may live inside what this variant
+		// owns (a cell of its own array), and Clear() would destroy it first.
+		tVariantType wType = sVariant.m_Type;
+		const tShort wExtra = sVariant.m_Extra;
+		const tVariant_Union wUnion = sVariant.m_Union;
+		sVariant.m_Type = tVariantType::t_null;
+		sVariant.m_Union = tVariant_Union();
+		// Same rule as the copy assignment: a class variant without an object becomes null.
+		if ((wType == tVariantType::t_class) && (wUnion.m_Class == nullptr)) {
+			wType = tVariantType::t_null;
+		}
+		Clear();
+		m_Type = wType;
+		m_Extra = wExtra;
+		m_Union = wUnion;
+		return(*this);
+	}
 	
 	tBool tVariant::operator == (const tVariant& sVariant) const {
 		// Cas Particulier int double
@@ -817,6 +958,23 @@ namespace SkRoot {
 		case tVariantType::t_date: return(m_Union.m_Date == sVariant.m_Union.m_Date);
 		case tVariantType::t_error: return(*m_Union.m_Error == *sVariant.m_Union.m_Error);
 		case tVariantType::t_class: return((*m_Union.m_Class) == *(sVariant.m_Union.m_Class));
+		case tVariantType::t_array: {
+			if ((m_Union.m_Array == nullptr) || (sVariant.m_Union.m_Array == nullptr)) {
+				return(m_Union.m_Array == sVariant.m_Union.m_Array);
+			}
+			if ((m_Union.m_Array->Rows() != sVariant.m_Union.m_Array->Rows()) ||
+				(m_Union.m_Array->Cols() != sVariant.m_Union.m_Array->Cols())) {
+				return(false);
+			}
+			for (tIndex wRow = 0; wRow < m_Union.m_Array->Rows(); ++wRow) {
+				for (tIndex wCol = 0; wCol < m_Union.m_Array->Cols(); ++wCol) {
+					if (!(m_Union.m_Array->At(wRow, wCol) == sVariant.m_Union.m_Array->At(wRow, wCol))) {
+						return(false);
+					}
+				}
+			}
+			return(true);
+		}
         default: break;
 		}
 		return(false);
@@ -877,6 +1035,7 @@ namespace SkRoot {
 		case tVariantType::t_date: return(m_Union.m_Date < sVariant.m_Union.m_Date);
 		case tVariantType::t_error: return(m_Union.m_Error < sVariant.m_Union.m_Error);
 		case tVariantType::t_class: return(false);
+		case tVariantType::t_array: return(false);
         default: break;
 		}
 		return(false);
@@ -929,6 +1088,7 @@ namespace SkRoot {
         case tVariantType::t_date: return(m_Union.m_Date <= sVariant.m_Union.m_Date);
         case tVariantType::t_error: return(m_Union.m_Error <= sVariant.m_Union.m_Error);
         case tVariantType::t_class: return(false);
+        case tVariantType::t_array: return(false);
         default: break;
         }
         return(false);
@@ -982,6 +1142,7 @@ namespace SkRoot {
         case tVariantType::t_date: return(m_Union.m_Date > sVariant.m_Union.m_Date);
         case tVariantType::t_error: return(m_Union.m_Error > sVariant.m_Union.m_Error);
         case tVariantType::t_class: return(false);
+        case tVariantType::t_array: return(false);
         default: break;
         }
         return(false);
@@ -1036,6 +1197,7 @@ namespace SkRoot {
         case tVariantType::t_date: return(m_Union.m_Date >= sVariant.m_Union.m_Date);
         case tVariantType::t_error: return(m_Union.m_Error >= sVariant.m_Union.m_Error);
         case tVariantType::t_class: return(false);
+        case tVariantType::t_array: return(false);
         default: break;
         }
         return(false);
@@ -1100,6 +1262,76 @@ namespace SkRoot {
 	}
 
 	// Fonction amie ============================================================
+	namespace {
+		enum class tArrayBinaryOp : tByte { t_Plus, t_Minus, t_Times, t_Divide, t_Ampersand, t_Power };
+
+		static void ArrayOperandShape(const tVariant& sValue, tIndex& sRows, tIndex& sCols) {
+			if (sValue.IsArray() && (sValue.Array() != nullptr)) {
+				sRows = sValue.Array()->Rows();
+				sCols = sValue.Array()->Cols();
+			} else {
+				sRows = 1;
+				sCols = 1;
+			}
+		}
+
+		static tVariant ArrayOperandAt(const tVariant& sValue, tIndex sRow, tIndex sCol) {
+			if (!sValue.IsArray() || (sValue.Array() == nullptr)) {
+				return(sValue);
+			}
+			return(sValue.Array()->AtBroadcast(sRow, sCol));
+		}
+
+		// A scalar operand covers every cell of the result; an array only the cells it can be broadcast to.
+		static tBool ArrayOperandCovers(const tVariant& sValue, tIndex sRow, tIndex sCol) {
+			if (!sValue.IsArray() || (sValue.Array() == nullptr)) {
+				return(true);
+			}
+			return(sValue.Array()->BroadcastCovers(sRow, sCol));
+		}
+
+		static tVariant ArrayBinaryOp(const tVariant& sLeft, const tVariant& sRight, tArrayBinaryOp sOp) {
+			tVariant wResult;
+			tIndex wLeftRows = 1;
+			tIndex wLeftCols = 1;
+			tIndex wRightRows = 1;
+			tIndex wRightCols = 1;
+			ArrayOperandShape(sLeft, wLeftRows, wLeftCols);
+			ArrayOperandShape(sRight, wRightRows, wRightCols);
+			// An empty operand has no result.
+			if ((wLeftRows <= 0) || (wLeftCols <= 0) || (wRightRows <= 0) || (wRightCols <= 0)) {
+				wResult.SetError(tClassError(tTypeError::t_value, ""));
+				return(wResult);
+			}
+			const tIndex wRows = tVariantArray::BroadcastSize(wLeftRows, wRightRows);
+			const tIndex wCols = tVariantArray::BroadcastSize(wLeftCols, wRightCols);
+			tVariantArray wOut(wRows, wCols);
+			for (tIndex wRow = 0; wRow < wRows; ++wRow) {
+				for (tIndex wCol = 0; wCol < wCols; ++wCol) {
+					// Shapes that cannot be broadcast: a result cell outside one of the operands is #N/A (Excel).
+					if (!ArrayOperandCovers(sLeft, wRow, wCol) || !ArrayOperandCovers(sRight, wRow, wCol)) {
+						wOut.Set(wRow, wCol, tVariant(tClassError(tTypeError::t_na, "")));
+						continue;
+					}
+					tVariant wL = ArrayOperandAt(sLeft, wRow, wCol);
+					tVariant wR = ArrayOperandAt(sRight, wRow, wCol);
+					tVariant wCell;
+					switch (sOp) {
+					case tArrayBinaryOp::t_Plus: wCell = wL + wR; break;
+					case tArrayBinaryOp::t_Minus: wCell = wL - wR; break;
+					case tArrayBinaryOp::t_Times: wCell = wL * wR; break;
+					case tArrayBinaryOp::t_Divide: wCell = wL / wR; break;
+					case tArrayBinaryOp::t_Ampersand: wCell = Ampersand(wL, wR); break;
+					case tArrayBinaryOp::t_Power: wCell = VariantPower(wL, wR); break;
+					}
+					wOut.Set(wRow, wCol, wCell);
+				}
+			}
+			wResult.SetArray(std::move(wOut));
+			return(wResult);
+		}
+	}
+
 	tVariant operator+(const tVariant& sVariant1,const tVariant& sVariant2) {
 		tVariant wResult;
 		
@@ -1111,6 +1343,10 @@ namespace SkRoot {
 		if (sVariant2.m_Type == tVariantType::t_error) {
 			wResult.SetError(*sVariant2.m_Union.m_Error);
 			return(wResult);
+		}
+
+		if (sVariant1.IsArray() || sVariant2.IsArray()) {
+			return(ArrayBinaryOp(sVariant1, sVariant2, tArrayBinaryOp::t_Plus));
 		}
 		
 		if (sVariant1.m_Type == tVariantType::t_class) { return(sVariant1.m_Union.m_Class->Operator_plus(true,sVariant2)); }
@@ -1321,6 +1557,8 @@ namespace SkRoot {
 			return(sVariant.Error().Error());
 		case tVariantType::t_class:
 			return("");
+		case tVariantType::t_array:
+			return(sVariant.Str());
 		}
 		return("");
 	}
@@ -1335,6 +1573,9 @@ namespace SkRoot {
 		if (sVariant2.Type() == tVariantType::t_error) {
 			wResult.SetError(sVariant2.Error());
 			return(wResult);
+		}
+		if (sVariant1.IsArray() || sVariant2.IsArray()) {
+			return(ArrayBinaryOp(sVariant1, sVariant2, tArrayBinaryOp::t_Ampersand));
 		}
 		wResult.SetString(VariantToText(sVariant1) + VariantToText(sVariant2));
 		return(wResult);
@@ -1351,6 +1592,10 @@ namespace SkRoot {
 		if (sVariant2.m_Type == tVariantType::t_error) {
 			wResult.SetError(*sVariant2.m_Union.m_Error);
 			return(wResult);
+		}
+
+		if (sVariant1.IsArray() || sVariant2.IsArray()) {
+			return(ArrayBinaryOp(sVariant1, sVariant2, tArrayBinaryOp::t_Minus));
 		}
 
 		if (sVariant1.m_Type == tVariantType::t_class) { return(sVariant1.m_Union.m_Class->Operator_minus(true, sVariant2)); }
@@ -1496,6 +1741,10 @@ namespace SkRoot {
 		if (sVariant2.m_Type == tVariantType::t_error) {
 			wResult.SetError(*sVariant2.m_Union.m_Error);
 			return(wResult);
+		}
+
+		if (sVariant1.IsArray() || sVariant2.IsArray()) {
+			return(ArrayBinaryOp(sVariant1, sVariant2, tArrayBinaryOp::t_Times));
 		}
 
 		if (sVariant1.m_Type == tVariantType::t_class) { return(sVariant1.m_Union.m_Class->Operator_multiply(true, sVariant2)); }
@@ -1648,6 +1897,10 @@ namespace SkRoot {
 		if (sVariant2.m_Type == tVariantType::t_error) {
 			wResult.SetError(*sVariant2.m_Union.m_Error);
 			return(wResult);
+		}
+
+		if (sVariant1.IsArray() || sVariant2.IsArray()) {
+			return(ArrayBinaryOp(sVariant1, sVariant2, tArrayBinaryOp::t_Divide));
 		}
 
 		if (sVariant1.m_Type == tVariantType::t_class) { return(sVariant1.m_Union.m_Class->Operator_divide(true, sVariant2)); }
@@ -1944,8 +2197,143 @@ namespace SkRoot {
 			sStream << "Class:" << wClassName;
             break;
 		}
+		case tVariantType::t_array: sStream << sValue.Str(); break;
 		}
 		return(sStream);
+	}
+
+	// tVariantArray ==========================================================
+	// The shared null is const and never written, so it is safe to share across threads.
+	const tVariant& tVariantArray::OutOfRangeNull() {
+		static const tVariant wOutOfRange;
+		return(wOutOfRange);
+	}
+
+	tVariantArray::tVariantArray() : tClass(), m_Rows(0), m_Cols(0), m_Values() {}
+
+	tVariantArray::tVariantArray(tIndex sRows, tIndex sCols) : tClass(), m_Rows(0), m_Cols(0), m_Values() {
+		if ((sRows > 0) && (sCols > 0)) {
+			m_Rows = sRows;
+			m_Cols = sCols;
+			m_Values.resize(static_cast<size_t>(sRows) * static_cast<size_t>(sCols));
+		}
+	}
+
+	tVariantArray::tVariantArray(const tVariantArray& sArray)
+		: tClass(sArray), m_Rows(sArray.m_Rows), m_Cols(sArray.m_Cols), m_Values(sArray.m_Values) {}
+
+	// The moved-from array is left as a valid empty 0x0 array.
+	tVariantArray::tVariantArray(tVariantArray&& sArray) noexcept
+		: tClass(), m_Rows(sArray.m_Rows), m_Cols(sArray.m_Cols), m_Values(std::move(sArray.m_Values)) {
+		sArray.m_Rows = 0;
+		sArray.m_Cols = 0;
+		sArray.m_Values.clear();
+	}
+
+	tVariantArray::~tVariantArray() {}
+
+	// Assignments leave the tClass base alone: the object keeps its own debug identity.
+	tVariantArray& tVariantArray::operator=(const tVariantArray& sArray) {
+		if (this != &sArray) {
+			m_Rows = sArray.m_Rows;
+			m_Cols = sArray.m_Cols;
+			m_Values = sArray.m_Values;
+		}
+		return(*this);
+	}
+
+	tVariantArray& tVariantArray::operator=(tVariantArray&& sArray) noexcept {
+		if (this != &sArray) {
+			m_Rows = sArray.m_Rows;
+			m_Cols = sArray.m_Cols;
+			m_Values = std::move(sArray.m_Values);
+			sArray.m_Rows = 0;
+			sArray.m_Cols = 0;
+			sArray.m_Values.clear();
+		}
+		return(*this);
+	}
+
+	void tVariantArray::Set(tIndex sRow, tIndex sCol, const tVariant& sValue) {
+		if (!InRange(sRow, sCol)) {
+			return;
+		}
+		tVariant& wCell = m_Values[static_cast<size_t>(sRow) * static_cast<size_t>(m_Cols) + static_cast<size_t>(sCol)];
+		// Nested arrays are not allowed: keep the array flat.
+		if (sValue.IsArray()) {
+			wCell.SetError(tClassError(tTypeError::t_value, ""));
+			return;
+		}
+		wCell = sValue;
+	}
+
+	void tVariantArray::RejectNested() {
+		for (tVariant& wCell : m_Values) {
+			if (wCell.IsArray()) {
+				wCell.SetError(tClassError(tTypeError::t_value, ""));
+			}
+		}
+	}
+
+	void tVariantArray::Json(Writer<StringBuffer>* sWriter) const {
+		sWriter->StartObject();
+		sWriter->Key("r");
+		sWriter->Int(m_Rows);
+		sWriter->Key("c");
+		sWriter->Int(m_Cols);
+		sWriter->Key("v");
+		sWriter->StartArray();
+		for (tIndex wRow = 0; wRow < m_Rows; ++wRow) {
+			for (tIndex wCol = 0; wCol < m_Cols; ++wCol) {
+				sWriter->StartObject();
+				At(wRow, wCol).Json(sWriter);
+				sWriter->EndObject();
+			}
+		}
+		sWriter->EndArray();
+		sWriter->EndObject();
+	}
+
+	void tVariantArray::Json(const rapidjson::Value& sValue) {
+		m_Rows = 0;
+		m_Cols = 0;
+		m_Values.clear();
+		if (!sValue.IsObject()) {
+			return;
+		}
+		tIndex wRows = 0;
+		tIndex wCols = 0;
+		if (sValue.HasMember("r") && sValue["r"].IsInt()) {
+			wRows = sValue["r"].GetInt();
+		}
+		if (sValue.HasMember("c") && sValue["c"].IsInt()) {
+			wCols = sValue["c"].GetInt();
+		}
+		if ((wRows <= 0) || (wCols <= 0) || !sValue.HasMember("v") || !sValue["v"].IsArray()) {
+			return;
+		}
+		const rapidjson::Value& wValues = sValue["v"];
+		// The declared shape must match the stored cells exactly. Checking before the
+		// allocation keeps a corrupt or hostile "r"/"c" from requesting a huge buffer.
+		const tLongLong wExpected = static_cast<tLongLong>(wRows) * static_cast<tLongLong>(wCols);
+		if (wExpected != static_cast<tLongLong>(wValues.Size())) {
+			return;
+		}
+		m_Rows = wRows;
+		m_Cols = wCols;
+		m_Values.resize(static_cast<size_t>(wExpected));
+		for (tSize wIndex = 0; wIndex < m_Values.size(); ++wIndex) {
+			const rapidjson::Value& wCell = wValues[static_cast<rapidjson::SizeType>(wIndex)];
+			if (wCell.IsObject()) {
+				m_Values[wIndex].Json(wCell);
+			}
+		}
+		// Nested arrays are not allowed, including in persisted JSON.
+		RejectNested();
+	}
+
+	void tVariantArray::JsonJavaScript(Writer<StringBuffer>* sWriter) const {
+		Json(sWriter);
 	}
 
 	// Class Ancestor for Class Variant =======================================
@@ -2061,6 +2449,9 @@ namespace SkRoot {
         if (sExponent.IsError()) {
             wResult.SetError(sExponent.Error());
             return wResult;
+        }
+        if (sBase.IsArray() || sExponent.IsArray()) {
+            return ArrayBinaryOp(sBase, sExponent, tArrayBinaryOp::t_Power);
         }
         tDouble wBase = 0.0;
         tDouble wExp = 0.0;

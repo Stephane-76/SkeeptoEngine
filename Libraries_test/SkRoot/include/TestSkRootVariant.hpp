@@ -54,6 +54,8 @@ class TestSkRootVariant : public CPPUNIT_NS::TestFixture {
 	CPPUNIT_TEST(TestVariantClass);
 	CPPUNIT_TEST(TestParse);
 	CPPUNIT_TEST(TestAmpersand);
+	CPPUNIT_TEST(TestVariantArray);
+	CPPUNIT_TEST(TestVariantMove);
 
 	CPPUNIT_TEST_SUITE_END();
 private:
@@ -66,6 +68,9 @@ private:
 
 	void TestParse();
 	void TestAmpersand();
+	void TestVariantArray();
+	/// Moving a variant takes its payload (string, error, class, array) instead of copying it; assignment returns a reference.
+	void TestVariantMove();
 
 	void Error(tString sMessage);
 	void Warning(tString sMessage);

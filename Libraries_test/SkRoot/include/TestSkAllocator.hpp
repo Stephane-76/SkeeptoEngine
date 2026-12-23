@@ -72,6 +72,7 @@ class TestSkAllocator : public CPPUNIT_NS::TestFixture {
 	CPPUNIT_TEST_SUITE(TestSkAllocator);
 
 	CPPUNIT_TEST(TestAllocator);
+	CPPUNIT_TEST(TestIsAllocated);
 
 	CPPUNIT_TEST_SUITE_END();
 private:
@@ -82,6 +83,9 @@ public:
 	TestSkAllocator();
 private:
 	void TestAllocator();
+	/// IsAllocated() tells whether a pointer designates a live element without reading through it,
+	/// so it stays valid for a stale pointer whose track was freed.
+	void TestIsAllocated();
 
 public:
 	void setUp();

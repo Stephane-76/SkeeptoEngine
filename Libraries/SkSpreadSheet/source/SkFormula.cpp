@@ -887,6 +887,62 @@ namespace SkSpreadSheet {
             case tKind::RightParen: break;
             case tKind::LeftSquare:break;
             case tKind::RightSquare:break;
+            case tKind::LabelSquare: {
+                // Stored-array index kept as [lexeme] in the formula key. Rebuild inner cell refs from VectorRef.
+                tString wInner = wLexerToken.Lexeme();
+                tLexer wInnerLex(wInner.c_str());
+                wInnerLex.SeparatorDecimal('.');
+                tString wRebuilt;
+                tLexerToken wInnerTok = wInnerLex.next();
+                tBool wHaveSheet = false;
+                tLexerToken wSheetTok;
+                while (!wInnerTok.is_one_of(tKind::End, tKind::Unexpected)) {
+                    if (wInnerTok.Kind() == tKind::Sheet) {
+                        wHaveSheet = true;
+                        wSheetTok = wInnerTok;
+                        wInnerTok = wInnerLex.next();
+                        continue;
+                    }
+                    if ((wInnerTok.Kind() == tKind::Cell) || (wInnerTok.Kind() == tKind::Identifier)) {
+                        tBool wIsName = (wInnerTok.Kind() == tKind::Identifier);
+                        if (wIndex < wVectorRef->size()) {
+                            tIndex wExtra = 0;
+                            tString wRefStr = ClassOrRangeStr(sCellRoot, &wInnerLex, wIndex, &wInnerTok,
+                                                              wIsName, wExtra, sR1C1);
+                            wIndex += 1 + wExtra;
+                            if (wHaveSheet) {
+                                wRebuilt += wSheetTok.Lexeme();
+                            }
+                            wRebuilt += wRefStr;
+                        } else {
+                            wRebuilt += wIsName ? "#NAME?" : "#REF!";
+                        }
+                        wHaveSheet = false;
+                        wInnerTok = wInnerLex.next();
+                        if (wInnerTok.Kind() == tKind::Attribute) {
+                            wRebuilt += wInnerTok.Lexeme();
+                            wInnerTok = wInnerLex.next();
+                        }
+                        continue;
+                    }
+                    if (wInnerTok.Kind() == tKind::Comma) {
+                        tChar wArg = wLocale->Arg();
+                        wRebuilt += (wArg != ',') ? tString(1, wArg) : wInnerTok.Lexeme();
+                    } else if (wInnerTok.Kind() == tKind::Float) {
+                        tString wFloatLex = wInnerTok.Lexeme();
+                        if (wDecimal != '.') {
+                            std::replace(wFloatLex.begin(), wFloatLex.end(), '.', wDecimal);
+                        }
+                        wRebuilt += wFloatLex;
+                    } else {
+                        wRebuilt += wInnerTok.Lexeme();
+                    }
+                    wHaveSheet = false;
+                    wInnerTok = wInnerLex.next();
+                }
+                wTokenLex = "[" + wRebuilt + "]";
+                break;
+            }
 
             case tKind::Identifier: {
                 // Inline LAMBDA desugaring: a hidden name (_INLLMB_...) stands for an inline LAMBDA(...) that

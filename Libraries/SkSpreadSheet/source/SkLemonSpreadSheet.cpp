@@ -339,18 +339,18 @@ typedef union {
 #define ParseCTX_PARAM
 #define ParseCTX_FETCH
 #define ParseCTX_STORE
-#define YYNSTATE             95
-#define YYNRULE              104
-#define YYNRULE_WITH_ACTION  86
+#define YYNSTATE             100
+#define YYNRULE              110
+#define YYNRULE_WITH_ACTION  92
 #define YYNTOKEN             42
-#define YY_MAX_SHIFT         94
-#define YY_MIN_SHIFTREDUCE   164
-#define YY_MAX_SHIFTREDUCE   267
-#define YY_ERROR_ACTION      268
-#define YY_ACCEPT_ACTION     269
-#define YY_NO_ACTION         270
-#define YY_MIN_REDUCE        271
-#define YY_MAX_REDUCE        374
+#define YY_MAX_SHIFT         99
+#define YY_MIN_SHIFTREDUCE   172
+#define YY_MAX_SHIFTREDUCE   281
+#define YY_ERROR_ACTION      282
+#define YY_ACCEPT_ACTION     283
+#define YY_NO_ACTION         284
+#define YY_MIN_REDUCE        285
+#define YY_MAX_REDUCE        394
 /************* End control #defines *******************************************/
 #define YY_NLOOKAHEAD ((int)(sizeof(yy_lookahead)/sizeof(yy_lookahead[0])))
 
@@ -419,87 +419,87 @@ typedef union {
 *********** Begin parsing tables **********************************************/
 #define YY_ACTTAB_COUNT (665)
 static const YYACTIONTYPE yy_action[] = {
- /*     0 */   357,   39,   92,   93,  187,   42,   45,   47,   50,  166,
- /*    10 */    83,   88,  256,  255,   69,  205,   91,  369,   69,   26,
- /*    20 */    28,   94,   38,   87,   89,    3,  368,  194,  238,  198,
- /*    30 */    15,   31,   30,  237,  359,   35,  175,  176,  177,   76,
- /*    40 */   288,   85,   13,   39,   92,   93,  187,   42,    4,   47,
- /*    50 */    50,  288,   83,   74,   37,   74,   36,   75,   37,   75,
- /*    60 */    36,   26,   28,   12,   11,   10,    9,    8,    7,   14,
- /*    70 */   238,  297,   15,  269,    1,  237,  263,  264,  175,  176,
- /*    80 */   177,   76,  245,   85,  298,   34,   92,   93,  187,   42,
- /*    90 */    91,   47,   50,  253,   83,  212,   44,   44,  315,    2,
- /*   100 */    88,  256,  255,   26,   28,   23,   24,   27,   25,   46,
- /*   110 */    29,  290,  238,   43,   15,   49,    6,  237,  235,  236,
- /*   120 */   175,  176,  177,   76,  212,   85,  239,   21,   20,   19,
- /*   130 */    18,   17,   16,   22,   23,   24,   27,   25,  195,   29,
- /*   140 */   263,  264,  196,  189,  197,  212,  188,  249,   21,   20,
- /*   150 */    19,   18,   17,   16,   22,   23,   24,   27,   25,   14,
- /*   160 */    29,  235,  236,  240,   48,  253,  212,  212,  225,   21,
- /*   170 */    20,   19,   18,   17,   16,   22,   23,   24,   27,   25,
- /*   180 */   212,   29,   29,  268,  268,  268,  268,  268,  268,   22,
- /*   190 */    23,   24,   27,   25,   61,   29,   91,  286,   61,  361,
- /*   200 */    51,  253,  247,  201,   89,    3,  313,  200,  291,  202,
- /*   210 */   287,   31,   30,  253,   40,   35,   61,  212,   91,  285,
- /*   220 */    61,  263,  264,  233,  234,  244,   89,    3,   86,  231,
- /*   230 */   232,  212,  289,   31,   30,   78,   40,   35,   61,   32,
- /*   240 */    91,  244,   61,   27,   25,   91,   29,   77,   89,    3,
- /*   250 */   311,  174,  253,  316,    5,   31,   30,  192,   40,   35,
- /*   260 */    33,   61,  203,   91,  363,   61,  361,   51,  253,  362,
- /*   270 */   164,   89,    3,  314,  270,  253,  270,  270,   31,   30,
- /*   280 */   193,   40,   35,   52,  270,   91,   41,   52,  270,  270,
- /*   290 */   270,  270,  244,   89,    3,  270,  270,  230,  229,  270,
- /*   300 */    31,   30,   78,  270,   35,  374,   54,  270,   91,   90,
- /*   310 */    54,  270,  270,  270,   80,   81,   89,    3,  270,  270,
- /*   320 */   270,  270,  270,   31,   30,  270,   55,   35,   91,  270,
- /*   330 */    55,  226,  227,  228,  270,  270,   89,    3,  270,  270,
- /*   340 */   270,  270,  270,   31,   30,  270,  270,   35,   56,  270,
- /*   350 */    91,  270,   56,   57,  270,   91,  270,   57,   89,    3,
- /*   360 */   270,  270,  270,   89,    3,   31,   30,  270,  270,   35,
- /*   370 */    31,   30,  270,   58,   35,   91,  270,   58,  270,  270,
- /*   380 */   270,  270,  270,   89,    3,  270,  270,  270,  270,  270,
- /*   390 */    31,   30,  270,   59,   35,   91,  270,   59,   60,  270,
- /*   400 */    91,  270,   60,   89,    3,  270,  270,  270,   89,    3,
- /*   410 */    31,   30,  270,  270,   35,   31,   30,  270,   62,   35,
- /*   420 */    91,  270,   62,  270,  270,  270,  270,  270,   89,    3,
- /*   430 */   270,  270,  270,  270,  270,   31,   30,  270,   53,   35,
- /*   440 */    91,  270,   53,   63,  270,   91,  270,   63,   89,    3,
- /*   450 */   270,  270,  270,   89,    3,   31,   30,  270,  270,   35,
- /*   460 */    31,   30,  270,   64,   35,   91,  270,   64,  270,  270,
- /*   470 */   270,  270,  270,   89,    3,  270,  270,  270,  270,  270,
- /*   480 */    31,   30,  270,   65,   35,   91,  270,   65,   66,  270,
- /*   490 */    91,  270,   66,   89,    3,  270,  270,  270,   89,    3,
- /*   500 */    31,   30,  270,  270,   35,   31,   30,  270,   67,   35,
- /*   510 */    91,  270,   67,  270,  270,  270,  270,  270,   89,    3,
- /*   520 */   270,  270,  270,  270,  270,   31,   30,  270,   68,   35,
- /*   530 */    91,  270,   68,   70,  270,   91,  270,   70,   89,    3,
- /*   540 */   270,  270,  270,   89,    3,   31,   30,  270,  270,   35,
- /*   550 */    31,   30,  270,   71,   35,   91,  270,   71,  270,  270,
- /*   560 */   270,  270,  270,   89,    3,  270,  270,  270,  270,  270,
- /*   570 */    31,   30,  270,   72,   35,   91,  270,   72,   82,  270,
- /*   580 */    91,  270,   82,   89,    3,  270,  270,  270,   89,    3,
- /*   590 */    31,   30,  270,  270,   35,   31,   30,  270,   73,   35,
- /*   600 */    91,  270,   73,  270,  270,  270,  270,  270,   89,    3,
- /*   610 */   270,  270,  270,  270,  270,   31,   30,  270,   79,   35,
- /*   620 */    91,  270,   79,  317,  270,   91,  270,  317,   89,    3,
- /*   630 */   270,  270,  270,   89,    3,   31,   30,  270,  270,   35,
- /*   640 */    31,   30,  270,   84,   35,   91,  270,   84,  270,  270,
- /*   650 */   270,  270,  270,   89,    3,  270,  270,  270,  270,  270,
- /*   660 */    31,   30,  270,  270,   35,
+ /*     0 */   377,   39,   96,   97,  195,   42,   45,   47,   50,  174,
+ /*    10 */    84,   90,  270,  269,   69,  219,   95,  389,   69,   24,
+ /*    20 */    26,   99,   38,   88,   91,    3,  388,  208,  252,  212,
+ /*    30 */    28,   31,   30,  251,  379,   35,  183,  184,  185,   76,
+ /*    40 */   302,   86,   13,   39,   96,   97,  195,   42,  204,   47,
+ /*    50 */    50,  302,   84,   74,   37,   74,   36,   75,   37,   75,
+ /*    60 */    36,   24,   26,   12,   11,   10,    9,    8,    7,   14,
+ /*    70 */   252,    4,   28,  283,    1,  251,  277,  278,  183,  184,
+ /*    80 */   185,   76,  259,   86,   32,   34,   96,   97,  195,   42,
+ /*    90 */    95,   47,   50,  267,   84,  226,   44,   44,  335,    2,
+ /*   100 */    90,  270,  269,   24,   26,   22,   23,   27,   25,   46,
+ /*   110 */    29,   89,  252,   43,   28,   49,   93,  251,  249,  250,
+ /*   120 */   183,  184,  185,   76,  226,   86,  253,   20,   19,   18,
+ /*   130 */    17,   16,   15,   21,   22,   23,   27,   25,  209,   29,
+ /*   140 */   277,  278,  210,  197,  211,  226,  196,  263,   20,   19,
+ /*   150 */    18,   17,   16,   15,   21,   22,   23,   27,   25,    6,
+ /*   160 */    29,  249,  250,  254,   48,   94,  226,  226,   87,   20,
+ /*   170 */    19,   18,   17,   16,   15,   21,   22,   23,   27,   25,
+ /*   180 */   226,   29,   29,  282,  282,  282,  282,  282,  282,   21,
+ /*   190 */    22,   23,   27,   25,   61,   29,   95,  304,   61,  381,
+ /*   200 */    51,   98,   14,  215,   91,    3,  333,  214,  300,  216,
+ /*   210 */   305,   31,   30,  267,   40,   35,   61,  226,   95,  301,
+ /*   220 */    61,  277,  278,  247,  248,  258,   91,    3,   83,  245,
+ /*   230 */   246,  226,  299,   31,   30,   78,   40,   35,   61,  261,
+ /*   240 */    95,  303,   61,   27,   25,   95,   29,   77,   91,    3,
+ /*   250 */   331,  205,  267,  336,    5,   31,   30,  206,   40,   35,
+ /*   260 */   258,   61,  200,   95,   33,   61,  381,   51,   98,  172,
+ /*   270 */   217,   91,    3,  334,  284,  267,  201,  203,   31,   30,
+ /*   280 */   207,   40,   35,   52,  182,   95,   41,   52,  284,  383,
+ /*   290 */   382,  202,  258,   91,    3,  284,  284,  244,  243,  284,
+ /*   300 */    31,   30,   78,  284,   35,  394,   54,  284,   95,   92,
+ /*   310 */    54,  284,  284,  284,   81,   82,   91,    3,  284,  284,
+ /*   320 */   284,  284,  284,   31,   30,  284,   55,   35,   95,  284,
+ /*   330 */    55,  240,  241,  242,  284,  284,   91,    3,  284,  284,
+ /*   340 */   284,  284,  284,   31,   30,  284,  284,   35,   56,  284,
+ /*   350 */    95,  284,   56,   57,  284,   95,  284,   57,   91,    3,
+ /*   360 */   284,  284,  284,   91,    3,   31,   30,  284,  284,   35,
+ /*   370 */    31,   30,  284,   58,   35,   95,  284,   58,  284,  284,
+ /*   380 */   284,  284,  284,   91,    3,  284,  284,  284,  284,  284,
+ /*   390 */    31,   30,  284,   59,   35,   95,  284,   59,   60,  284,
+ /*   400 */    95,  284,   60,   91,    3,  284,  284,  284,   91,    3,
+ /*   410 */    31,   30,  284,  284,   35,   31,   30,  284,   62,   35,
+ /*   420 */    95,  284,   62,  284,  284,  284,  284,  284,   91,    3,
+ /*   430 */   284,  284,  284,  284,  284,   31,   30,  284,   63,   35,
+ /*   440 */    95,  284,   63,   64,  284,   95,  284,   64,   91,    3,
+ /*   450 */   284,  284,  284,   91,    3,   31,   30,  284,  284,   35,
+ /*   460 */    31,   30,  284,   65,   35,   95,  284,   65,  284,  284,
+ /*   470 */   284,  284,  284,   91,    3,  284,  284,  284,  284,  284,
+ /*   480 */    31,   30,  284,   66,   35,   95,  284,   66,   67,  284,
+ /*   490 */    95,  284,   67,   91,    3,  284,  284,  284,   91,    3,
+ /*   500 */    31,   30,  284,  284,   35,   31,   30,  284,   68,   35,
+ /*   510 */    95,  284,   68,  284,  284,  284,  284,  284,   91,    3,
+ /*   520 */   284,  284,  284,  284,  284,   31,   30,  284,   70,   35,
+ /*   530 */    95,  284,   70,   71,  284,   95,  284,   71,   91,    3,
+ /*   540 */   284,  284,  284,   91,    3,   31,   30,  284,  284,   35,
+ /*   550 */    31,   30,  284,   72,   35,   95,  284,   72,  284,  284,
+ /*   560 */   284,  284,  284,   91,    3,  284,  284,  284,  284,  284,
+ /*   570 */    31,   30,  284,   73,   35,   95,  284,   73,   80,  284,
+ /*   580 */    95,  284,   80,   91,    3,  284,  284,  284,   91,    3,
+ /*   590 */    31,   30,  284,  284,   35,   31,   30,  284,  337,   35,
+ /*   600 */    95,  284,  337,  284,  284,  284,  284,  284,   91,    3,
+ /*   610 */   284,  284,  284,  284,  284,   31,   30,  284,   79,   35,
+ /*   620 */    95,  284,   79,   53,  284,   95,  284,   53,   91,    3,
+ /*   630 */   284,  284,  284,   91,    3,   31,   30,  284,  284,   35,
+ /*   640 */    31,   30,  284,   85,   35,   95,  284,   85,  284,  284,
+ /*   650 */   284,  284,  284,   91,    3,  284,  284,  284,  284,  284,
+ /*   660 */    31,   30,  284,  284,   35,
 };
 static const YYCODETYPE yy_lookahead[] = {
  /*     0 */     0,    1,    2,    3,    4,    5,    1,    7,    8,    9,
  /*    10 */    10,    1,    2,    3,   42,    5,   44,   55,   46,   19,
  /*    20 */    20,   49,   50,    1,   52,   53,   55,    5,   28,    7,
  /*    30 */    30,   59,   60,   33,   51,   63,   36,   37,   38,   39,
- /*    40 */    43,   41,   61,    1,    2,    3,    4,    5,   53,    7,
+ /*    40 */    43,   41,   61,    1,    2,    3,    4,    5,    4,    7,
  /*    50 */     8,   43,   10,   55,   56,   57,   58,   55,   56,   57,
  /*    60 */    58,   19,   20,   12,   13,   14,   15,   16,   17,   61,
- /*    70 */    28,   43,   30,   47,   48,   33,   26,   27,   36,   37,
- /*    80 */    38,   39,   32,   41,   43,    1,    2,    3,    4,    5,
+ /*    70 */    28,   53,   30,   47,   48,   33,   26,   27,   36,   37,
+ /*    80 */    38,   39,   32,   41,   40,    1,    2,    3,    4,    5,
  /*    90 */    44,    7,    8,    6,   10,    9,   64,   65,   52,   53,
  /*   100 */     1,    2,    3,   19,   20,   19,   20,   21,   22,    1,
- /*   110 */    24,   43,   28,    5,   30,    7,   61,   33,   26,   27,
+ /*   110 */    24,   43,   28,    5,   30,    7,   43,   33,   26,   27,
  /*   120 */    36,   37,   38,   39,    9,   41,   34,   12,   13,   14,
  /*   130 */    15,   16,   17,   18,   19,   20,   21,   22,    1,   24,
  /*   140 */    26,   27,    5,    1,    7,    9,    4,   32,   12,   13,
@@ -508,16 +508,16 @@ static const YYCODETYPE yy_lookahead[] = {
  /*   170 */    13,   14,   15,   16,   17,   18,   19,   20,   21,   22,
  /*   180 */     9,   24,   24,   12,   13,   14,   15,   16,   17,   18,
  /*   190 */    19,   20,   21,   22,   42,   24,   44,   43,   46,    4,
- /*   200 */     5,    6,   30,    1,   52,   53,   54,    5,   43,    7,
+ /*   200 */     5,    6,   61,    1,   52,   53,   54,    5,   43,    7,
  /*   210 */    43,   59,   60,    6,   62,   63,   42,    9,   44,   43,
  /*   220 */    46,   26,   27,   36,   37,   30,   52,   53,   54,   36,
- /*   230 */    37,    9,   43,   59,   60,   40,   62,   63,   42,   40,
- /*   240 */    44,   30,   46,   21,   22,   44,   24,   40,   52,   53,
+ /*   230 */    37,    9,   43,   59,   60,   40,   62,   63,   42,   30,
+ /*   240 */    44,   43,   46,   21,   22,   44,   24,   40,   52,   53,
  /*   250 */    54,    4,    6,   52,   53,   59,   60,   11,   62,   63,
- /*   260 */    40,   42,    5,   44,    4,   46,    4,    5,    6,    4,
- /*   270 */    35,   52,   53,   54,   66,    6,   66,   66,   59,   60,
- /*   280 */    11,   62,   63,   42,   66,   44,   40,   46,   66,   66,
- /*   290 */    66,   66,   30,   52,   53,   66,   66,    2,    3,   66,
+ /*   260 */    30,   42,    4,   44,   40,   46,    4,    5,    6,   35,
+ /*   270 */     5,   52,   53,   54,   66,    6,    4,    4,   59,   60,
+ /*   280 */    11,   62,   63,   42,    4,   44,   40,   46,   66,    4,
+ /*   290 */     4,    4,   30,   52,   53,   66,   66,    2,    3,   66,
  /*   300 */    59,   60,   40,   66,   63,   64,   42,   66,   44,   40,
  /*   310 */    46,   66,   66,   66,   19,   20,   52,   53,   66,   66,
  /*   320 */    66,   66,   66,   59,   60,   66,   42,   63,   44,   66,
@@ -560,7 +560,7 @@ static const YYCODETYPE yy_lookahead[] = {
  /*   690 */    42,   42,   42,   42,   42,   42,   42,   42,   42,   42,
  /*   700 */    42,   42,   42,   42,   42,   42,   42,
 };
-#define YY_SHIFT_COUNT    (94)
+#define YY_SHIFT_COUNT    (99)
 #define YY_SHIFT_MIN      (0)
 #define YY_SHIFT_MAX      (295)
 static const unsigned short int yy_shift_ofst[] = {
@@ -572,8 +572,8 @@ static const unsigned short int yy_shift_ofst[] = {
  /*    50 */    87,   87,  115,  136,  157,  157,  157,  157,  157,  157,
  /*    60 */   157,  157,  157,  171,  171,  171,  171,  171,  171,  157,
  /*    70 */    86,  222,  222,  222,  135,   92,  108,  137,  202,  158,
- /*    80 */   187,  193,  158,  142,  208,  172,  199,  211,  211,  220,
- /*    90 */   257,  247,  260,  265,  235,
+ /*    80 */   158,  187,  193,   44,  142,  208,  209,  247,  230,  258,
+ /*    90 */   230,  224,  265,  272,  273,  280,  285,  286,  287,  234,
 };
 #define YY_REDUCE_COUNT (51)
 #define YY_REDUCE_MIN   (-38)
@@ -583,20 +583,20 @@ static const short yy_reduce_ofst[] = {
  /*    10 */   311,  331,  351,  356,  376,  396,  401,  421,  441,  446,
  /*    20 */   466,  486,  491,  511,  531,  536,  556,  576,  581,  601,
  /*    30 */    -2,    2,   46,  201,    8,   32,  -38,  -29,  -17,   -3,
- /*    40 */   -19,   -5,   28,   41,   55,   98,   68,  154,  165,  167,
- /*    50 */   176,  189,
+ /*    40 */   -19,   18,   68,   73,   98,  141,  154,  165,  167,  176,
+ /*    50 */   189,  198,
 };
 static const YYACTIONTYPE yy_default[] = {
- /*     0 */   358,  268,  372,  372,  372,  372,  268,  268,  268,  268,
- /*    10 */   268,  268,  268,  350,  268,  268,  268,  268,  268,  268,
- /*    20 */   268,  268,  268,  268,  268,  268,  268,  268,  268,  268,
- /*    30 */   366,  366,  268,  268,  280,  268,  268,  268,  268,  280,
- /*    40 */   268,  268,  280,  280,  268,  268,  280,  280,  280,  280,
- /*    50 */   280,  280,  268,  268,  279,  278,  277,  276,  275,  274,
- /*    60 */   349,  348,  355,  331,  330,  329,  328,  327,  326,  272,
- /*    70 */   325,  324,  323,  318,  268,  268,  268,  268,  268,  321,
- /*    80 */   268,  268,  322,  268,  320,  268,  353,  306,  361,  364,
- /*    90 */   268,  268,  293,  292,  268,
+ /*     0 */   378,  282,  392,  392,  392,  392,  282,  282,  282,  282,
+ /*    10 */   282,  282,  282,  370,  282,  282,  282,  282,  282,  282,
+ /*    20 */   282,  282,  282,  282,  282,  282,  282,  282,  282,  282,
+ /*    30 */   386,  386,  282,  282,  294,  282,  282,  282,  282,  294,
+ /*    40 */   282,  282,  294,  294,  282,  282,  294,  294,  294,  294,
+ /*    50 */   294,  294,  282,  282,  293,  292,  291,  290,  289,  288,
+ /*    60 */   369,  368,  375,  351,  350,  349,  348,  347,  346,  286,
+ /*    70 */   345,  344,  343,  338,  282,  282,  282,  282,  282,  341,
+ /*    80 */   342,  282,  282,  373,  282,  340,  282,  352,  326,  311,
+ /*    90 */   381,  384,  282,  312,  380,  282,  307,  306,  380,  282,
 };
 /********** End of lemon-generated parsing tables *****************************/
 
@@ -805,82 +805,88 @@ static const char *const yyRuleName[] = {
  /*  25 */ "thisrowcol ::= AT ID",
  /*  26 */ "expr ::= CELL attribute",
  /*  27 */ "expr ::= SHEET CELL attribute",
- /*  28 */ "expr ::= CELL HASH",
- /*  29 */ "expr ::= SHEET CELL HASH",
- /*  30 */ "expr ::= CELL COLON CELL",
- /*  31 */ "expr ::= ERRORREF COLON ID",
- /*  32 */ "expr ::= ERRORREF COLON CELL",
- /*  33 */ "expr ::= ERRORREF COLON ERRORREF",
- /*  34 */ "expr ::= CELL COLON ERRORREF",
- /*  35 */ "expr ::= CELL COLON ID",
- /*  36 */ "expr ::= ID COLON CELL",
- /*  37 */ "expr ::= ID COLON ID",
- /*  38 */ "expr ::= ID COLON ERRORREF",
- /*  39 */ "expr ::= SHEET CELL COLON CELL",
- /*  40 */ "expr ::= CELL COLON funcBegin funcEnd",
- /*  41 */ "expr ::= funcBegin funcEnd COLON CELL",
- /*  42 */ "expr ::= funcBegin funcEnd COLON funcBegin funcEnd",
- /*  43 */ "expr ::= table COLON funcBegin funcEnd",
- /*  44 */ "expr ::= funcBegin funcEnd COLON table",
- /*  45 */ "expr ::= table COLON table",
- /*  46 */ "expr ::= MINUS expr",
- /*  47 */ "expr ::= PLUS expr",
- /*  48 */ "expr ::= expr PERCENT",
- /*  49 */ "expr ::= expr POWER expr",
- /*  50 */ "expr ::= expr TIMES expr",
- /*  51 */ "expr ::= expr DIVIDE expr",
- /*  52 */ "expr ::= expr MINUS expr",
- /*  53 */ "expr ::= expr PLUS expr",
- /*  54 */ "expr ::= expr AMPERSAND expr",
- /*  55 */ "expr ::= expr EQUAL expr",
- /*  56 */ "expr ::= expr NOTEQUAL expr",
- /*  57 */ "expr ::= expr GREATER expr",
- /*  58 */ "expr ::= expr GREATEREQUAL expr",
- /*  59 */ "expr ::= expr LESS expr",
- /*  60 */ "expr ::= expr LESSEQUAL expr",
- /*  61 */ "expr ::= LEFTPARENT expr RIGHTPARENT",
- /*  62 */ "listcell ::= INTEGER",
- /*  63 */ "listcell ::= FLOAT",
- /*  64 */ "listcell ::= BOOL",
- /*  65 */ "listcell ::= LABELSQ",
- /*  66 */ "listcell ::= LABELDQ",
- /*  67 */ "listcell ::= MINUS INTEGER",
- /*  68 */ "listcell ::= MINUS FLOAT",
- /*  69 */ "listcell ::= PLUS INTEGER",
- /*  70 */ "listcell ::= PLUS FLOAT",
- /*  71 */ "listcomma ::= listliteral COMMA",
- /*  72 */ "listsemi ::= listliteral SEMICOLON",
- /*  73 */ "openbrace ::= LEFTCURLY",
- /*  74 */ "openpipe ::= PIPE",
- /*  75 */ "expr ::= openbrace listliteral RIGHTCURLY",
- /*  76 */ "expr ::= openpipe listliteral PIPE",
- /*  77 */ "exprList ::= expr",
- /*  78 */ "exprList ::= exprList argsep expr",
- /*  79 */ "exprList ::= exprList argsep",
- /*  80 */ "funcBegin ::= ID LEFTPARENT",
- /*  81 */ "funcEnd ::= exprList RIGHTPARENT",
- /*  82 */ "expr ::= funcBegin funcEnd",
- /*  83 */ "letBegin ::= LET LEFTPARENT",
- /*  84 */ "letBinding ::= ID argsep expr",
- /*  85 */ "expr ::= letBegin letBindings argsep expr RIGHTPARENT",
- /*  86 */ "main ::= in",
- /*  87 */ "in ::=",
- /*  88 */ "state ::= percent_prefix conditionalformat",
- /*  89 */ "attribute ::= ATTRIBUTE",
- /*  90 */ "tableid ::= ID",
- /*  91 */ "tableid ::= LABELSQ",
- /*  92 */ "tableid ::= LABELDQ",
- /*  93 */ "expr ::= table",
- /*  94 */ "expr ::= thisrowcol",
- /*  95 */ "listliteral ::=",
- /*  96 */ "listliteral ::= listcell",
- /*  97 */ "listliteral ::= listcomma listcell",
- /*  98 */ "listliteral ::= listsemi listcell",
- /*  99 */ "argsep ::= COMMA",
- /* 100 */ "argsep ::= SEMICOLON",
- /* 101 */ "exprList ::=",
- /* 102 */ "letBindings ::= letBinding",
- /* 103 */ "letBindings ::= letBindings argsep letBinding",
+ /*  28 */ "expr ::= CELL attribute LABELSQUARE",
+ /*  29 */ "expr ::= SHEET CELL attribute LABELSQUARE",
+ /*  30 */ "expr ::= ID ATTRIBUTE LABELSQUARE",
+ /*  31 */ "expr ::= SHEET ID ATTRIBUTE LABELSQUARE",
+ /*  32 */ "expr ::= funcBegin funcEnd LABELSQUARE",
+ /*  33 */ "expr ::= LEFTPARENT expr RIGHTPARENT LABELSQUARE",
+ /*  34 */ "expr ::= CELL HASH",
+ /*  35 */ "expr ::= SHEET CELL HASH",
+ /*  36 */ "expr ::= CELL COLON CELL",
+ /*  37 */ "expr ::= ERRORREF COLON ID",
+ /*  38 */ "expr ::= ERRORREF COLON CELL",
+ /*  39 */ "expr ::= ERRORREF COLON ERRORREF",
+ /*  40 */ "expr ::= CELL COLON ERRORREF",
+ /*  41 */ "expr ::= CELL COLON ID",
+ /*  42 */ "expr ::= ID COLON CELL",
+ /*  43 */ "expr ::= ID COLON ID",
+ /*  44 */ "expr ::= ID COLON ERRORREF",
+ /*  45 */ "expr ::= SHEET CELL COLON CELL",
+ /*  46 */ "expr ::= CELL COLON funcBegin funcEnd",
+ /*  47 */ "expr ::= funcBegin funcEnd COLON CELL",
+ /*  48 */ "expr ::= funcBegin funcEnd COLON funcBegin funcEnd",
+ /*  49 */ "expr ::= table COLON funcBegin funcEnd",
+ /*  50 */ "expr ::= funcBegin funcEnd COLON table",
+ /*  51 */ "expr ::= table COLON table",
+ /*  52 */ "expr ::= MINUS expr",
+ /*  53 */ "expr ::= PLUS expr",
+ /*  54 */ "expr ::= expr PERCENT",
+ /*  55 */ "expr ::= expr POWER expr",
+ /*  56 */ "expr ::= expr TIMES expr",
+ /*  57 */ "expr ::= expr DIVIDE expr",
+ /*  58 */ "expr ::= expr MINUS expr",
+ /*  59 */ "expr ::= expr PLUS expr",
+ /*  60 */ "expr ::= expr AMPERSAND expr",
+ /*  61 */ "expr ::= expr EQUAL expr",
+ /*  62 */ "expr ::= expr NOTEQUAL expr",
+ /*  63 */ "expr ::= expr GREATER expr",
+ /*  64 */ "expr ::= expr GREATEREQUAL expr",
+ /*  65 */ "expr ::= expr LESS expr",
+ /*  66 */ "expr ::= expr LESSEQUAL expr",
+ /*  67 */ "expr ::= LEFTPARENT expr RIGHTPARENT",
+ /*  68 */ "listcell ::= INTEGER",
+ /*  69 */ "listcell ::= FLOAT",
+ /*  70 */ "listcell ::= BOOL",
+ /*  71 */ "listcell ::= LABELSQ",
+ /*  72 */ "listcell ::= LABELDQ",
+ /*  73 */ "listcell ::= MINUS INTEGER",
+ /*  74 */ "listcell ::= MINUS FLOAT",
+ /*  75 */ "listcell ::= PLUS INTEGER",
+ /*  76 */ "listcell ::= PLUS FLOAT",
+ /*  77 */ "listcomma ::= listliteral COMMA",
+ /*  78 */ "listsemi ::= listliteral SEMICOLON",
+ /*  79 */ "openbrace ::= LEFTCURLY",
+ /*  80 */ "openpipe ::= PIPE",
+ /*  81 */ "expr ::= openbrace listliteral RIGHTCURLY",
+ /*  82 */ "expr ::= openpipe listliteral PIPE",
+ /*  83 */ "exprList ::= expr",
+ /*  84 */ "exprList ::= exprList argsep expr",
+ /*  85 */ "exprList ::= exprList argsep",
+ /*  86 */ "funcBegin ::= ID LEFTPARENT",
+ /*  87 */ "funcEnd ::= exprList RIGHTPARENT",
+ /*  88 */ "expr ::= funcBegin funcEnd",
+ /*  89 */ "letBegin ::= LET LEFTPARENT",
+ /*  90 */ "letBinding ::= ID argsep expr",
+ /*  91 */ "expr ::= letBegin letBindings argsep expr RIGHTPARENT",
+ /*  92 */ "main ::= in",
+ /*  93 */ "in ::=",
+ /*  94 */ "state ::= percent_prefix conditionalformat",
+ /*  95 */ "attribute ::= ATTRIBUTE",
+ /*  96 */ "tableid ::= ID",
+ /*  97 */ "tableid ::= LABELSQ",
+ /*  98 */ "tableid ::= LABELDQ",
+ /*  99 */ "expr ::= table",
+ /* 100 */ "expr ::= thisrowcol",
+ /* 101 */ "listliteral ::=",
+ /* 102 */ "listliteral ::= listcell",
+ /* 103 */ "listliteral ::= listcomma listcell",
+ /* 104 */ "listliteral ::= listsemi listcell",
+ /* 105 */ "argsep ::= COMMA",
+ /* 106 */ "argsep ::= SEMICOLON",
+ /* 107 */ "exprList ::=",
+ /* 108 */ "letBindings ::= letBinding",
+ /* 109 */ "letBindings ::= letBindings argsep letBinding",
 };
 #endif /* NDEBUG */
 
@@ -1366,82 +1372,88 @@ static const YYCODETYPE yyRuleInfoLhs[] = {
     46,  /* (25) thisrowcol ::= AT ID */
     42,  /* (26) expr ::= CELL attribute */
     42,  /* (27) expr ::= SHEET CELL attribute */
-    42,  /* (28) expr ::= CELL HASH */
-    42,  /* (29) expr ::= SHEET CELL HASH */
-    42,  /* (30) expr ::= CELL COLON CELL */
-    42,  /* (31) expr ::= ERRORREF COLON ID */
-    42,  /* (32) expr ::= ERRORREF COLON CELL */
-    42,  /* (33) expr ::= ERRORREF COLON ERRORREF */
-    42,  /* (34) expr ::= CELL COLON ERRORREF */
-    42,  /* (35) expr ::= CELL COLON ID */
-    42,  /* (36) expr ::= ID COLON CELL */
-    42,  /* (37) expr ::= ID COLON ID */
-    42,  /* (38) expr ::= ID COLON ERRORREF */
-    42,  /* (39) expr ::= SHEET CELL COLON CELL */
-    42,  /* (40) expr ::= CELL COLON funcBegin funcEnd */
-    42,  /* (41) expr ::= funcBegin funcEnd COLON CELL */
-    42,  /* (42) expr ::= funcBegin funcEnd COLON funcBegin funcEnd */
-    42,  /* (43) expr ::= table COLON funcBegin funcEnd */
-    42,  /* (44) expr ::= funcBegin funcEnd COLON table */
-    42,  /* (45) expr ::= table COLON table */
-    42,  /* (46) expr ::= MINUS expr */
-    42,  /* (47) expr ::= PLUS expr */
-    42,  /* (48) expr ::= expr PERCENT */
-    42,  /* (49) expr ::= expr POWER expr */
-    42,  /* (50) expr ::= expr TIMES expr */
-    42,  /* (51) expr ::= expr DIVIDE expr */
-    42,  /* (52) expr ::= expr MINUS expr */
-    42,  /* (53) expr ::= expr PLUS expr */
-    42,  /* (54) expr ::= expr AMPERSAND expr */
-    42,  /* (55) expr ::= expr EQUAL expr */
-    42,  /* (56) expr ::= expr NOTEQUAL expr */
-    42,  /* (57) expr ::= expr GREATER expr */
-    42,  /* (58) expr ::= expr GREATEREQUAL expr */
-    42,  /* (59) expr ::= expr LESS expr */
-    42,  /* (60) expr ::= expr LESSEQUAL expr */
-    42,  /* (61) expr ::= LEFTPARENT expr RIGHTPARENT */
-    55,  /* (62) listcell ::= INTEGER */
-    55,  /* (63) listcell ::= FLOAT */
-    55,  /* (64) listcell ::= BOOL */
-    55,  /* (65) listcell ::= LABELSQ */
-    55,  /* (66) listcell ::= LABELDQ */
-    55,  /* (67) listcell ::= MINUS INTEGER */
-    55,  /* (68) listcell ::= MINUS FLOAT */
-    55,  /* (69) listcell ::= PLUS INTEGER */
-    55,  /* (70) listcell ::= PLUS FLOAT */
-    56,  /* (71) listcomma ::= listliteral COMMA */
-    58,  /* (72) listsemi ::= listliteral SEMICOLON */
-    59,  /* (73) openbrace ::= LEFTCURLY */
-    60,  /* (74) openpipe ::= PIPE */
-    42,  /* (75) expr ::= openbrace listliteral RIGHTCURLY */
-    42,  /* (76) expr ::= openpipe listliteral PIPE */
-    62,  /* (77) exprList ::= expr */
-    62,  /* (78) exprList ::= exprList argsep expr */
-    62,  /* (79) exprList ::= exprList argsep */
-    53,  /* (80) funcBegin ::= ID LEFTPARENT */
-    54,  /* (81) funcEnd ::= exprList RIGHTPARENT */
-    42,  /* (82) expr ::= funcBegin funcEnd */
-    63,  /* (83) letBegin ::= LET LEFTPARENT */
-    64,  /* (84) letBinding ::= ID argsep expr */
-    42,  /* (85) expr ::= letBegin letBindings argsep expr RIGHTPARENT */
-    47,  /* (86) main ::= in */
-    48,  /* (87) in ::= */
-    49,  /* (88) state ::= percent_prefix conditionalformat */
-    43,  /* (89) attribute ::= ATTRIBUTE */
-    44,  /* (90) tableid ::= ID */
-    44,  /* (91) tableid ::= LABELSQ */
-    44,  /* (92) tableid ::= LABELDQ */
-    42,  /* (93) expr ::= table */
-    42,  /* (94) expr ::= thisrowcol */
-    57,  /* (95) listliteral ::= */
-    57,  /* (96) listliteral ::= listcell */
-    57,  /* (97) listliteral ::= listcomma listcell */
-    57,  /* (98) listliteral ::= listsemi listcell */
-    61,  /* (99) argsep ::= COMMA */
-    61,  /* (100) argsep ::= SEMICOLON */
-    62,  /* (101) exprList ::= */
-    65,  /* (102) letBindings ::= letBinding */
-    65,  /* (103) letBindings ::= letBindings argsep letBinding */
+    42,  /* (28) expr ::= CELL attribute LABELSQUARE */
+    42,  /* (29) expr ::= SHEET CELL attribute LABELSQUARE */
+    42,  /* (30) expr ::= ID ATTRIBUTE LABELSQUARE */
+    42,  /* (31) expr ::= SHEET ID ATTRIBUTE LABELSQUARE */
+    42,  /* (32) expr ::= funcBegin funcEnd LABELSQUARE */
+    42,  /* (33) expr ::= LEFTPARENT expr RIGHTPARENT LABELSQUARE */
+    42,  /* (34) expr ::= CELL HASH */
+    42,  /* (35) expr ::= SHEET CELL HASH */
+    42,  /* (36) expr ::= CELL COLON CELL */
+    42,  /* (37) expr ::= ERRORREF COLON ID */
+    42,  /* (38) expr ::= ERRORREF COLON CELL */
+    42,  /* (39) expr ::= ERRORREF COLON ERRORREF */
+    42,  /* (40) expr ::= CELL COLON ERRORREF */
+    42,  /* (41) expr ::= CELL COLON ID */
+    42,  /* (42) expr ::= ID COLON CELL */
+    42,  /* (43) expr ::= ID COLON ID */
+    42,  /* (44) expr ::= ID COLON ERRORREF */
+    42,  /* (45) expr ::= SHEET CELL COLON CELL */
+    42,  /* (46) expr ::= CELL COLON funcBegin funcEnd */
+    42,  /* (47) expr ::= funcBegin funcEnd COLON CELL */
+    42,  /* (48) expr ::= funcBegin funcEnd COLON funcBegin funcEnd */
+    42,  /* (49) expr ::= table COLON funcBegin funcEnd */
+    42,  /* (50) expr ::= funcBegin funcEnd COLON table */
+    42,  /* (51) expr ::= table COLON table */
+    42,  /* (52) expr ::= MINUS expr */
+    42,  /* (53) expr ::= PLUS expr */
+    42,  /* (54) expr ::= expr PERCENT */
+    42,  /* (55) expr ::= expr POWER expr */
+    42,  /* (56) expr ::= expr TIMES expr */
+    42,  /* (57) expr ::= expr DIVIDE expr */
+    42,  /* (58) expr ::= expr MINUS expr */
+    42,  /* (59) expr ::= expr PLUS expr */
+    42,  /* (60) expr ::= expr AMPERSAND expr */
+    42,  /* (61) expr ::= expr EQUAL expr */
+    42,  /* (62) expr ::= expr NOTEQUAL expr */
+    42,  /* (63) expr ::= expr GREATER expr */
+    42,  /* (64) expr ::= expr GREATEREQUAL expr */
+    42,  /* (65) expr ::= expr LESS expr */
+    42,  /* (66) expr ::= expr LESSEQUAL expr */
+    42,  /* (67) expr ::= LEFTPARENT expr RIGHTPARENT */
+    55,  /* (68) listcell ::= INTEGER */
+    55,  /* (69) listcell ::= FLOAT */
+    55,  /* (70) listcell ::= BOOL */
+    55,  /* (71) listcell ::= LABELSQ */
+    55,  /* (72) listcell ::= LABELDQ */
+    55,  /* (73) listcell ::= MINUS INTEGER */
+    55,  /* (74) listcell ::= MINUS FLOAT */
+    55,  /* (75) listcell ::= PLUS INTEGER */
+    55,  /* (76) listcell ::= PLUS FLOAT */
+    56,  /* (77) listcomma ::= listliteral COMMA */
+    58,  /* (78) listsemi ::= listliteral SEMICOLON */
+    59,  /* (79) openbrace ::= LEFTCURLY */
+    60,  /* (80) openpipe ::= PIPE */
+    42,  /* (81) expr ::= openbrace listliteral RIGHTCURLY */
+    42,  /* (82) expr ::= openpipe listliteral PIPE */
+    62,  /* (83) exprList ::= expr */
+    62,  /* (84) exprList ::= exprList argsep expr */
+    62,  /* (85) exprList ::= exprList argsep */
+    53,  /* (86) funcBegin ::= ID LEFTPARENT */
+    54,  /* (87) funcEnd ::= exprList RIGHTPARENT */
+    42,  /* (88) expr ::= funcBegin funcEnd */
+    63,  /* (89) letBegin ::= LET LEFTPARENT */
+    64,  /* (90) letBinding ::= ID argsep expr */
+    42,  /* (91) expr ::= letBegin letBindings argsep expr RIGHTPARENT */
+    47,  /* (92) main ::= in */
+    48,  /* (93) in ::= */
+    49,  /* (94) state ::= percent_prefix conditionalformat */
+    43,  /* (95) attribute ::= ATTRIBUTE */
+    44,  /* (96) tableid ::= ID */
+    44,  /* (97) tableid ::= LABELSQ */
+    44,  /* (98) tableid ::= LABELDQ */
+    42,  /* (99) expr ::= table */
+    42,  /* (100) expr ::= thisrowcol */
+    57,  /* (101) listliteral ::= */
+    57,  /* (102) listliteral ::= listcell */
+    57,  /* (103) listliteral ::= listcomma listcell */
+    57,  /* (104) listliteral ::= listsemi listcell */
+    61,  /* (105) argsep ::= COMMA */
+    61,  /* (106) argsep ::= SEMICOLON */
+    62,  /* (107) exprList ::= */
+    65,  /* (108) letBindings ::= letBinding */
+    65,  /* (109) letBindings ::= letBindings argsep letBinding */
 };
 
 /* For rule J, yyRuleInfoNRhs[J] contains the negative of the number
@@ -1475,82 +1487,88 @@ static const signed char yyRuleInfoNRhs[] = {
    -2,  /* (25) thisrowcol ::= AT ID */
    -2,  /* (26) expr ::= CELL attribute */
    -3,  /* (27) expr ::= SHEET CELL attribute */
-   -2,  /* (28) expr ::= CELL HASH */
-   -3,  /* (29) expr ::= SHEET CELL HASH */
-   -3,  /* (30) expr ::= CELL COLON CELL */
-   -3,  /* (31) expr ::= ERRORREF COLON ID */
-   -3,  /* (32) expr ::= ERRORREF COLON CELL */
-   -3,  /* (33) expr ::= ERRORREF COLON ERRORREF */
-   -3,  /* (34) expr ::= CELL COLON ERRORREF */
-   -3,  /* (35) expr ::= CELL COLON ID */
-   -3,  /* (36) expr ::= ID COLON CELL */
-   -3,  /* (37) expr ::= ID COLON ID */
-   -3,  /* (38) expr ::= ID COLON ERRORREF */
-   -4,  /* (39) expr ::= SHEET CELL COLON CELL */
-   -4,  /* (40) expr ::= CELL COLON funcBegin funcEnd */
-   -4,  /* (41) expr ::= funcBegin funcEnd COLON CELL */
-   -5,  /* (42) expr ::= funcBegin funcEnd COLON funcBegin funcEnd */
-   -4,  /* (43) expr ::= table COLON funcBegin funcEnd */
-   -4,  /* (44) expr ::= funcBegin funcEnd COLON table */
-   -3,  /* (45) expr ::= table COLON table */
-   -2,  /* (46) expr ::= MINUS expr */
-   -2,  /* (47) expr ::= PLUS expr */
-   -2,  /* (48) expr ::= expr PERCENT */
-   -3,  /* (49) expr ::= expr POWER expr */
-   -3,  /* (50) expr ::= expr TIMES expr */
-   -3,  /* (51) expr ::= expr DIVIDE expr */
-   -3,  /* (52) expr ::= expr MINUS expr */
-   -3,  /* (53) expr ::= expr PLUS expr */
-   -3,  /* (54) expr ::= expr AMPERSAND expr */
-   -3,  /* (55) expr ::= expr EQUAL expr */
-   -3,  /* (56) expr ::= expr NOTEQUAL expr */
-   -3,  /* (57) expr ::= expr GREATER expr */
-   -3,  /* (58) expr ::= expr GREATEREQUAL expr */
-   -3,  /* (59) expr ::= expr LESS expr */
-   -3,  /* (60) expr ::= expr LESSEQUAL expr */
-   -3,  /* (61) expr ::= LEFTPARENT expr RIGHTPARENT */
-   -1,  /* (62) listcell ::= INTEGER */
-   -1,  /* (63) listcell ::= FLOAT */
-   -1,  /* (64) listcell ::= BOOL */
-   -1,  /* (65) listcell ::= LABELSQ */
-   -1,  /* (66) listcell ::= LABELDQ */
-   -2,  /* (67) listcell ::= MINUS INTEGER */
-   -2,  /* (68) listcell ::= MINUS FLOAT */
-   -2,  /* (69) listcell ::= PLUS INTEGER */
-   -2,  /* (70) listcell ::= PLUS FLOAT */
-   -2,  /* (71) listcomma ::= listliteral COMMA */
-   -2,  /* (72) listsemi ::= listliteral SEMICOLON */
-   -1,  /* (73) openbrace ::= LEFTCURLY */
-   -1,  /* (74) openpipe ::= PIPE */
-   -3,  /* (75) expr ::= openbrace listliteral RIGHTCURLY */
-   -3,  /* (76) expr ::= openpipe listliteral PIPE */
-   -1,  /* (77) exprList ::= expr */
-   -3,  /* (78) exprList ::= exprList argsep expr */
-   -2,  /* (79) exprList ::= exprList argsep */
-   -2,  /* (80) funcBegin ::= ID LEFTPARENT */
-   -2,  /* (81) funcEnd ::= exprList RIGHTPARENT */
-   -2,  /* (82) expr ::= funcBegin funcEnd */
-   -2,  /* (83) letBegin ::= LET LEFTPARENT */
-   -3,  /* (84) letBinding ::= ID argsep expr */
-   -5,  /* (85) expr ::= letBegin letBindings argsep expr RIGHTPARENT */
-   -1,  /* (86) main ::= in */
-    0,  /* (87) in ::= */
-   -2,  /* (88) state ::= percent_prefix conditionalformat */
-   -1,  /* (89) attribute ::= ATTRIBUTE */
-   -1,  /* (90) tableid ::= ID */
-   -1,  /* (91) tableid ::= LABELSQ */
-   -1,  /* (92) tableid ::= LABELDQ */
-   -1,  /* (93) expr ::= table */
-   -1,  /* (94) expr ::= thisrowcol */
-    0,  /* (95) listliteral ::= */
-   -1,  /* (96) listliteral ::= listcell */
-   -2,  /* (97) listliteral ::= listcomma listcell */
-   -2,  /* (98) listliteral ::= listsemi listcell */
-   -1,  /* (99) argsep ::= COMMA */
-   -1,  /* (100) argsep ::= SEMICOLON */
-    0,  /* (101) exprList ::= */
-   -1,  /* (102) letBindings ::= letBinding */
-   -3,  /* (103) letBindings ::= letBindings argsep letBinding */
+   -3,  /* (28) expr ::= CELL attribute LABELSQUARE */
+   -4,  /* (29) expr ::= SHEET CELL attribute LABELSQUARE */
+   -3,  /* (30) expr ::= ID ATTRIBUTE LABELSQUARE */
+   -4,  /* (31) expr ::= SHEET ID ATTRIBUTE LABELSQUARE */
+   -3,  /* (32) expr ::= funcBegin funcEnd LABELSQUARE */
+   -4,  /* (33) expr ::= LEFTPARENT expr RIGHTPARENT LABELSQUARE */
+   -2,  /* (34) expr ::= CELL HASH */
+   -3,  /* (35) expr ::= SHEET CELL HASH */
+   -3,  /* (36) expr ::= CELL COLON CELL */
+   -3,  /* (37) expr ::= ERRORREF COLON ID */
+   -3,  /* (38) expr ::= ERRORREF COLON CELL */
+   -3,  /* (39) expr ::= ERRORREF COLON ERRORREF */
+   -3,  /* (40) expr ::= CELL COLON ERRORREF */
+   -3,  /* (41) expr ::= CELL COLON ID */
+   -3,  /* (42) expr ::= ID COLON CELL */
+   -3,  /* (43) expr ::= ID COLON ID */
+   -3,  /* (44) expr ::= ID COLON ERRORREF */
+   -4,  /* (45) expr ::= SHEET CELL COLON CELL */
+   -4,  /* (46) expr ::= CELL COLON funcBegin funcEnd */
+   -4,  /* (47) expr ::= funcBegin funcEnd COLON CELL */
+   -5,  /* (48) expr ::= funcBegin funcEnd COLON funcBegin funcEnd */
+   -4,  /* (49) expr ::= table COLON funcBegin funcEnd */
+   -4,  /* (50) expr ::= funcBegin funcEnd COLON table */
+   -3,  /* (51) expr ::= table COLON table */
+   -2,  /* (52) expr ::= MINUS expr */
+   -2,  /* (53) expr ::= PLUS expr */
+   -2,  /* (54) expr ::= expr PERCENT */
+   -3,  /* (55) expr ::= expr POWER expr */
+   -3,  /* (56) expr ::= expr TIMES expr */
+   -3,  /* (57) expr ::= expr DIVIDE expr */
+   -3,  /* (58) expr ::= expr MINUS expr */
+   -3,  /* (59) expr ::= expr PLUS expr */
+   -3,  /* (60) expr ::= expr AMPERSAND expr */
+   -3,  /* (61) expr ::= expr EQUAL expr */
+   -3,  /* (62) expr ::= expr NOTEQUAL expr */
+   -3,  /* (63) expr ::= expr GREATER expr */
+   -3,  /* (64) expr ::= expr GREATEREQUAL expr */
+   -3,  /* (65) expr ::= expr LESS expr */
+   -3,  /* (66) expr ::= expr LESSEQUAL expr */
+   -3,  /* (67) expr ::= LEFTPARENT expr RIGHTPARENT */
+   -1,  /* (68) listcell ::= INTEGER */
+   -1,  /* (69) listcell ::= FLOAT */
+   -1,  /* (70) listcell ::= BOOL */
+   -1,  /* (71) listcell ::= LABELSQ */
+   -1,  /* (72) listcell ::= LABELDQ */
+   -2,  /* (73) listcell ::= MINUS INTEGER */
+   -2,  /* (74) listcell ::= MINUS FLOAT */
+   -2,  /* (75) listcell ::= PLUS INTEGER */
+   -2,  /* (76) listcell ::= PLUS FLOAT */
+   -2,  /* (77) listcomma ::= listliteral COMMA */
+   -2,  /* (78) listsemi ::= listliteral SEMICOLON */
+   -1,  /* (79) openbrace ::= LEFTCURLY */
+   -1,  /* (80) openpipe ::= PIPE */
+   -3,  /* (81) expr ::= openbrace listliteral RIGHTCURLY */
+   -3,  /* (82) expr ::= openpipe listliteral PIPE */
+   -1,  /* (83) exprList ::= expr */
+   -3,  /* (84) exprList ::= exprList argsep expr */
+   -2,  /* (85) exprList ::= exprList argsep */
+   -2,  /* (86) funcBegin ::= ID LEFTPARENT */
+   -2,  /* (87) funcEnd ::= exprList RIGHTPARENT */
+   -2,  /* (88) expr ::= funcBegin funcEnd */
+   -2,  /* (89) letBegin ::= LET LEFTPARENT */
+   -3,  /* (90) letBinding ::= ID argsep expr */
+   -5,  /* (91) expr ::= letBegin letBindings argsep expr RIGHTPARENT */
+   -1,  /* (92) main ::= in */
+    0,  /* (93) in ::= */
+   -2,  /* (94) state ::= percent_prefix conditionalformat */
+   -1,  /* (95) attribute ::= ATTRIBUTE */
+   -1,  /* (96) tableid ::= ID */
+   -1,  /* (97) tableid ::= LABELSQ */
+   -1,  /* (98) tableid ::= LABELDQ */
+   -1,  /* (99) expr ::= table */
+   -1,  /* (100) expr ::= thisrowcol */
+    0,  /* (101) listliteral ::= */
+   -1,  /* (102) listliteral ::= listcell */
+   -2,  /* (103) listliteral ::= listcomma listcell */
+   -2,  /* (104) listliteral ::= listsemi listcell */
+   -1,  /* (105) argsep ::= COMMA */
+   -1,  /* (106) argsep ::= SEMICOLON */
+    0,  /* (107) exprList ::= */
+   -1,  /* (108) letBindings ::= letBinding */
+   -3,  /* (109) letBindings ::= letBindings argsep letBinding */
 };
 
 static void yy_accept(yyParser*);  /* Forward Declaration */
@@ -1596,7 +1614,7 @@ static YYACTIONTYPE yy_reduce(
   yy_destructor(yypParser,35,&yymsp[0].minor);
         break;
       case 1: /* state ::= expr */
-      case 82: /* expr ::= funcBegin funcEnd */ yytestcase(yyruleno==82);
+      case 88: /* expr ::= funcBegin funcEnd */ yytestcase(yyruleno==88);
 {}
         break;
       case 2: /* percent_prefix ::= PERCENT */
@@ -1641,15 +1659,15 @@ static YYACTIONTYPE yy_reduce(
 { wInterface->PushTable(yymsp[-1].minor.yy0.m_Token,yymsp[0].minor.yy0.m_Token); }
         break;
       case 11: /* expr ::= INTEGER */
-      case 62: /* listcell ::= INTEGER */ yytestcase(yyruleno==62);
+      case 68: /* listcell ::= INTEGER */ yytestcase(yyruleno==68);
 { wInterface->PushInteger(yymsp[0].minor.yy0.m_Token); }
         break;
       case 12: /* expr ::= FLOAT */
-      case 63: /* listcell ::= FLOAT */ yytestcase(yyruleno==63);
+      case 69: /* listcell ::= FLOAT */ yytestcase(yyruleno==69);
 { wInterface->PushFloat(yymsp[0].minor.yy0.m_Token); }
         break;
       case 13: /* expr ::= BOOL */
-      case 64: /* listcell ::= BOOL */ yytestcase(yyruleno==64);
+      case 70: /* listcell ::= BOOL */ yytestcase(yyruleno==70);
 { wInterface->PushBool(yymsp[0].minor.yy0.m_Token); }
         break;
       case 14: /* expr ::= ERRORNAME attribute */
@@ -1679,8 +1697,8 @@ static YYACTIONTYPE yy_reduce(
         break;
       case 21: /* expr ::= LABELSQ */
       case 22: /* expr ::= LABELDQ */ yytestcase(yyruleno==22);
-      case 65: /* listcell ::= LABELSQ */ yytestcase(yyruleno==65);
-      case 66: /* listcell ::= LABELDQ */ yytestcase(yyruleno==66);
+      case 71: /* listcell ::= LABELSQ */ yytestcase(yyruleno==71);
+      case 72: /* listcell ::= LABELDQ */ yytestcase(yyruleno==72);
 { wInterface->PushLabel(yymsp[0].minor.yy0.m_Token); }
         break;
       case 23: /* expr ::= LABELSQUARE */
@@ -1698,247 +1716,280 @@ static YYACTIONTYPE yy_reduce(
       case 27: /* expr ::= SHEET CELL attribute */
 {  wInterface->PushSheetCell(yymsp[-2].minor.yy0.m_Token,yymsp[-1].minor.yy0.m_Token,yymsp[0].minor.yy0.m_Token); }
         break;
-      case 28: /* expr ::= CELL HASH */
+      case 28: /* expr ::= CELL attribute LABELSQUARE */
+{
+  wInterface->PushCell(yymsp[-2].minor.yy0.m_Token, yymsp[-1].minor.yy0.m_Token);
+  wInterface->PushArrayIndex(yymsp[0].minor.yy0.m_Token);
+}
+        break;
+      case 29: /* expr ::= SHEET CELL attribute LABELSQUARE */
+{
+  wInterface->PushSheetCell(yymsp[-3].minor.yy0.m_Token, yymsp[-2].minor.yy0.m_Token, yymsp[-1].minor.yy0.m_Token);
+  wInterface->PushArrayIndex(yymsp[0].minor.yy0.m_Token);
+}
+        break;
+      case 30: /* expr ::= ID ATTRIBUTE LABELSQUARE */
+{
+  wInterface->PushID(yymsp[-2].minor.yy0.m_Token, yymsp[-1].minor.yy0.m_Token);
+  wInterface->PushArrayIndex(yymsp[0].minor.yy0.m_Token);
+}
+        break;
+      case 31: /* expr ::= SHEET ID ATTRIBUTE LABELSQUARE */
+{
+  wInterface->PushSheetID(yymsp[-3].minor.yy0.m_Token, yymsp[-2].minor.yy0.m_Token, yymsp[-1].minor.yy0.m_Token);
+  wInterface->PushArrayIndex(yymsp[0].minor.yy0.m_Token);
+}
+        break;
+      case 32: /* expr ::= funcBegin funcEnd LABELSQUARE */
+{ wInterface->PushArrayIndex(yymsp[0].minor.yy0.m_Token); }
+        break;
+      case 33: /* expr ::= LEFTPARENT expr RIGHTPARENT LABELSQUARE */
+{  yy_destructor(yypParser,30,&yymsp[-3].minor);
+{ wInterface->PushArrayIndex(yymsp[0].minor.yy0.m_Token); }
+  yy_destructor(yypParser,32,&yymsp[-1].minor);
+}
+        break;
+      case 34: /* expr ::= CELL HASH */
 { wInterface->PushSpillRef(yymsp[-1].minor.yy0.m_Token); }
   yy_destructor(yypParser,11,&yymsp[0].minor);
         break;
-      case 29: /* expr ::= SHEET CELL HASH */
+      case 35: /* expr ::= SHEET CELL HASH */
 { wInterface->PushSheetSpillRef(yymsp[-2].minor.yy0.m_Token, yymsp[-1].minor.yy0.m_Token); }
   yy_destructor(yypParser,11,&yymsp[0].minor);
         break;
-      case 30: /* expr ::= CELL COLON CELL */
+      case 36: /* expr ::= CELL COLON CELL */
 {  wInterface->PushRange(yymsp[-2].minor.yy0.m_Token,yymsp[0].minor.yy0.m_Token); }
   yy_destructor(yypParser,40,&yymsp[-1].minor);
         break;
-      case 31: /* expr ::= ERRORREF COLON ID */
-      case 32: /* expr ::= ERRORREF COLON CELL */ yytestcase(yyruleno==32);
-      case 33: /* expr ::= ERRORREF COLON ERRORREF */ yytestcase(yyruleno==33);
-      case 34: /* expr ::= CELL COLON ERRORREF */ yytestcase(yyruleno==34);
-      case 35: /* expr ::= CELL COLON ID */ yytestcase(yyruleno==35);
-      case 36: /* expr ::= ID COLON CELL */ yytestcase(yyruleno==36);
-      case 37: /* expr ::= ID COLON ID */ yytestcase(yyruleno==37);
-      case 38: /* expr ::= ID COLON ERRORREF */ yytestcase(yyruleno==38);
+      case 37: /* expr ::= ERRORREF COLON ID */
+      case 38: /* expr ::= ERRORREF COLON CELL */ yytestcase(yyruleno==38);
+      case 39: /* expr ::= ERRORREF COLON ERRORREF */ yytestcase(yyruleno==39);
+      case 40: /* expr ::= CELL COLON ERRORREF */ yytestcase(yyruleno==40);
+      case 41: /* expr ::= CELL COLON ID */ yytestcase(yyruleno==41);
+      case 42: /* expr ::= ID COLON CELL */ yytestcase(yyruleno==42);
+      case 43: /* expr ::= ID COLON ID */ yytestcase(yyruleno==43);
+      case 44: /* expr ::= ID COLON ERRORREF */ yytestcase(yyruleno==44);
 { wInterface->PushRange(yymsp[-2].minor.yy0.m_Token, yymsp[0].minor.yy0.m_Token); }
   yy_destructor(yypParser,40,&yymsp[-1].minor);
         break;
-      case 39: /* expr ::= SHEET CELL COLON CELL */
+      case 45: /* expr ::= SHEET CELL COLON CELL */
 { wInterface->PushSheetRange(yymsp[-3].minor.yy0.m_Token,yymsp[-2].minor.yy0.m_Token,yymsp[0].minor.yy0.m_Token); }
   yy_destructor(yypParser,40,&yymsp[-1].minor);
         break;
-      case 40: /* expr ::= CELL COLON funcBegin funcEnd */
+      case 46: /* expr ::= CELL COLON funcBegin funcEnd */
 { wInterface->PushDynamicRangeRight(yymsp[-3].minor.yy0.m_Token); }
   yy_destructor(yypParser,40,&yymsp[-2].minor);
         break;
-      case 41: /* expr ::= funcBegin funcEnd COLON CELL */
+      case 47: /* expr ::= funcBegin funcEnd COLON CELL */
 { wInterface->PushDynamicRangeLeft(yymsp[0].minor.yy0.m_Token); }
   yy_destructor(yypParser,40,&yymsp[-1].minor);
         break;
-      case 42: /* expr ::= funcBegin funcEnd COLON funcBegin funcEnd */
-      case 43: /* expr ::= table COLON funcBegin funcEnd */ yytestcase(yyruleno==43);
+      case 48: /* expr ::= funcBegin funcEnd COLON funcBegin funcEnd */
+      case 49: /* expr ::= table COLON funcBegin funcEnd */ yytestcase(yyruleno==49);
 { wInterface->PushDynamicRangeBoth(); }
   yy_destructor(yypParser,40,&yymsp[-2].minor);
         break;
-      case 44: /* expr ::= funcBegin funcEnd COLON table */
-      case 45: /* expr ::= table COLON table */ yytestcase(yyruleno==45);
+      case 50: /* expr ::= funcBegin funcEnd COLON table */
+      case 51: /* expr ::= table COLON table */ yytestcase(yyruleno==51);
 { wInterface->PushDynamicRangeBoth(); }
   yy_destructor(yypParser,40,&yymsp[-1].minor);
         break;
-      case 46: /* expr ::= MINUS expr */
+      case 52: /* expr ::= MINUS expr */
 {  yy_destructor(yypParser,20,&yymsp[-1].minor);
 {  wInterface->PushOp(tKind::UnaryMinus); }
 }
         break;
-      case 47: /* expr ::= PLUS expr */
+      case 53: /* expr ::= PLUS expr */
 {  yy_destructor(yypParser,19,&yymsp[-1].minor);
 { /* Excel unary plus: identity, no bytecode */ }
 }
         break;
-      case 48: /* expr ::= expr PERCENT */
+      case 54: /* expr ::= expr PERCENT */
 { wInterface->PushPercentLiteral(); }
   yy_destructor(yypParser,9,&yymsp[0].minor);
         break;
-      case 49: /* expr ::= expr POWER expr */
+      case 55: /* expr ::= expr POWER expr */
 { wInterface->PushOp(tKind::Power); }
   yy_destructor(yypParser,24,&yymsp[-1].minor);
         break;
-      case 50: /* expr ::= expr TIMES expr */
+      case 56: /* expr ::= expr TIMES expr */
 { wInterface->PushOp(tKind::Times); }
   yy_destructor(yypParser,21,&yymsp[-1].minor);
         break;
-      case 51: /* expr ::= expr DIVIDE expr */
+      case 57: /* expr ::= expr DIVIDE expr */
 { wInterface->PushOp(tKind::Divide); }
   yy_destructor(yypParser,22,&yymsp[-1].minor);
         break;
-      case 52: /* expr ::= expr MINUS expr */
+      case 58: /* expr ::= expr MINUS expr */
 { wInterface->PushOp(tKind::Minus); }
   yy_destructor(yypParser,20,&yymsp[-1].minor);
         break;
-      case 53: /* expr ::= expr PLUS expr */
+      case 59: /* expr ::= expr PLUS expr */
 { wInterface->PushOp(tKind::Plus); }
   yy_destructor(yypParser,19,&yymsp[-1].minor);
         break;
-      case 54: /* expr ::= expr AMPERSAND expr */
+      case 60: /* expr ::= expr AMPERSAND expr */
 { wInterface->PushOp(tKind::Ampersand); }
   yy_destructor(yypParser,18,&yymsp[-1].minor);
         break;
-      case 55: /* expr ::= expr EQUAL expr */
+      case 61: /* expr ::= expr EQUAL expr */
 { wInterface->PushOp(tKind::Equal); }
   yy_destructor(yypParser,12,&yymsp[-1].minor);
         break;
-      case 56: /* expr ::= expr NOTEQUAL expr */
+      case 62: /* expr ::= expr NOTEQUAL expr */
 { wInterface->PushOp(tKind::NotEqual); }
   yy_destructor(yypParser,13,&yymsp[-1].minor);
         break;
-      case 57: /* expr ::= expr GREATER expr */
+      case 63: /* expr ::= expr GREATER expr */
 { wInterface->PushOp(tKind::GreaterThan); }
   yy_destructor(yypParser,14,&yymsp[-1].minor);
         break;
-      case 58: /* expr ::= expr GREATEREQUAL expr */
+      case 64: /* expr ::= expr GREATEREQUAL expr */
 { wInterface->PushOp(tKind::GreaterThanOrEqual); }
   yy_destructor(yypParser,15,&yymsp[-1].minor);
         break;
-      case 59: /* expr ::= expr LESS expr */
+      case 65: /* expr ::= expr LESS expr */
 { wInterface->PushOp(tKind::LessThan); }
   yy_destructor(yypParser,16,&yymsp[-1].minor);
         break;
-      case 60: /* expr ::= expr LESSEQUAL expr */
+      case 66: /* expr ::= expr LESSEQUAL expr */
 { wInterface->PushOp(tKind::LessThanOrEqual); }
   yy_destructor(yypParser,17,&yymsp[-1].minor);
         break;
-      case 61: /* expr ::= LEFTPARENT expr RIGHTPARENT */
+      case 67: /* expr ::= LEFTPARENT expr RIGHTPARENT */
 {  yy_destructor(yypParser,30,&yymsp[-2].minor);
 {}
   yy_destructor(yypParser,32,&yymsp[0].minor);
 }
         break;
-      case 67: /* listcell ::= MINUS INTEGER */
+      case 73: /* listcell ::= MINUS INTEGER */
 {  yy_destructor(yypParser,20,&yymsp[-1].minor);
 { wInterface->PushInteger(yymsp[0].minor.yy0.m_Token, true); }
 }
         break;
-      case 68: /* listcell ::= MINUS FLOAT */
+      case 74: /* listcell ::= MINUS FLOAT */
 {  yy_destructor(yypParser,20,&yymsp[-1].minor);
 { wInterface->PushFloat(yymsp[0].minor.yy0.m_Token, true); }
 }
         break;
-      case 69: /* listcell ::= PLUS INTEGER */
+      case 75: /* listcell ::= PLUS INTEGER */
 {  yy_destructor(yypParser,19,&yymsp[-1].minor);
 { wInterface->PushInteger(yymsp[0].minor.yy0.m_Token); }
 }
         break;
-      case 70: /* listcell ::= PLUS FLOAT */
+      case 76: /* listcell ::= PLUS FLOAT */
 {  yy_destructor(yypParser,19,&yymsp[-1].minor);
 { wInterface->PushFloat(yymsp[0].minor.yy0.m_Token); }
 }
         break;
-      case 71: /* listcomma ::= listliteral COMMA */
+      case 77: /* listcomma ::= listliteral COMMA */
 { wInterface->PushOp(tKind::Comma); }
   yy_destructor(yypParser,26,&yymsp[0].minor);
         break;
-      case 72: /* listsemi ::= listliteral SEMICOLON */
+      case 78: /* listsemi ::= listliteral SEMICOLON */
 { wInterface->PushOp(tKind::Semicolon); }
   yy_destructor(yypParser,27,&yymsp[0].minor);
         break;
-      case 73: /* openbrace ::= LEFTCURLY */
+      case 79: /* openbrace ::= LEFTCURLY */
 {  yy_destructor(yypParser,33,&yymsp[0].minor);
 { wInterface->PushOp(tKind::LeftCurly); }
 }
         break;
-      case 74: /* openpipe ::= PIPE */
+      case 80: /* openpipe ::= PIPE */
 {  yy_destructor(yypParser,28,&yymsp[0].minor);
 { wInterface->PushOp(tKind::LeftCurly); }
 }
         break;
-      case 75: /* expr ::= openbrace listliteral RIGHTCURLY */
+      case 81: /* expr ::= openbrace listliteral RIGHTCURLY */
 { wInterface->PushOp(tKind::RightCurly); }
   yy_destructor(yypParser,34,&yymsp[0].minor);
         break;
-      case 76: /* expr ::= openpipe listliteral PIPE */
+      case 82: /* expr ::= openpipe listliteral PIPE */
 { wInterface->PushOp(tKind::RightCurly); }
   yy_destructor(yypParser,28,&yymsp[0].minor);
         break;
-      case 77: /* exprList ::= expr */
+      case 83: /* exprList ::= expr */
 {wInterface->IncArg(); }
         break;
-      case 78: /* exprList ::= exprList argsep expr */
+      case 84: /* exprList ::= exprList argsep expr */
 { wInterface->IncArg(); }
         break;
-      case 79: /* exprList ::= exprList argsep */
+      case 85: /* exprList ::= exprList argsep */
 { wInterface->PushEmptyFunctionArg(); wInterface->IncArg(); }
         break;
-      case 80: /* funcBegin ::= ID LEFTPARENT */
+      case 86: /* funcBegin ::= ID LEFTPARENT */
 { wInterface->PushFunctionMethod(yymsp[-1].minor.yy0.m_Token->Lexeme(),false); }
   yy_destructor(yypParser,30,&yymsp[0].minor);
         break;
-      case 81: /* funcEnd ::= exprList RIGHTPARENT */
+      case 87: /* funcEnd ::= exprList RIGHTPARENT */
 { 
   tLemonFunctionMethod wLemonFunctionMethod(wInterface->PopFunctionMethod());
   wInterface->PushFunctionMethod(&wLemonFunctionMethod); 
 }
   yy_destructor(yypParser,32,&yymsp[0].minor);
         break;
-      case 83: /* letBegin ::= LET LEFTPARENT */
+      case 89: /* letBegin ::= LET LEFTPARENT */
 {  yy_destructor(yypParser,41,&yymsp[-1].minor);
 { wInterface->LetBeginScope(); }
   yy_destructor(yypParser,30,&yymsp[0].minor);
 }
         break;
-      case 84: /* letBinding ::= ID argsep expr */
+      case 90: /* letBinding ::= ID argsep expr */
 { wInterface->LetBind(yymsp[-2].minor.yy0.m_Token->Lexeme()); }
         break;
-      case 85: /* expr ::= letBegin letBindings argsep expr RIGHTPARENT */
+      case 91: /* expr ::= letBegin letBindings argsep expr RIGHTPARENT */
 { wInterface->LetEndScope(); }
   yy_destructor(yypParser,32,&yymsp[0].minor);
         break;
-      case 89: /* attribute ::= ATTRIBUTE */
+      case 95: /* attribute ::= ATTRIBUTE */
 {  yy_destructor(yypParser,6,&yymsp[0].minor);
 {
 }
 }
         break;
-      case 90: /* tableid ::= ID */
+      case 96: /* tableid ::= ID */
 {  yy_destructor(yypParser,1,&yymsp[0].minor);
 {
 }
 }
         break;
-      case 91: /* tableid ::= LABELSQ */
+      case 97: /* tableid ::= LABELSQ */
 {  yy_destructor(yypParser,3,&yymsp[0].minor);
 {
 }
 }
         break;
-      case 92: /* tableid ::= LABELDQ */
+      case 98: /* tableid ::= LABELDQ */
 {  yy_destructor(yypParser,2,&yymsp[0].minor);
 {
 }
 }
         break;
-      case 99: /* argsep ::= COMMA */
+      case 105: /* argsep ::= COMMA */
 {  yy_destructor(yypParser,26,&yymsp[0].minor);
 {
 }
 }
         break;
-      case 100: /* argsep ::= SEMICOLON */
+      case 106: /* argsep ::= SEMICOLON */
 {  yy_destructor(yypParser,27,&yymsp[0].minor);
 {
 }
 }
         break;
       default:
-      /* (86) main ::= in */ yytestcase(yyruleno==86);
-      /* (87) in ::= */ yytestcase(yyruleno==87);
-      /* (88) state ::= percent_prefix conditionalformat */ yytestcase(yyruleno==88);
-      /* (93) expr ::= table */ yytestcase(yyruleno==93);
-      /* (94) expr ::= thisrowcol (OPTIMIZED OUT) */ assert(yyruleno!=94);
-      /* (95) listliteral ::= */ yytestcase(yyruleno==95);
-      /* (96) listliteral ::= listcell (OPTIMIZED OUT) */ assert(yyruleno!=96);
-      /* (97) listliteral ::= listcomma listcell */ yytestcase(yyruleno==97);
-      /* (98) listliteral ::= listsemi listcell */ yytestcase(yyruleno==98);
-      /* (101) exprList ::= */ yytestcase(yyruleno==101);
-      /* (102) letBindings ::= letBinding (OPTIMIZED OUT) */ assert(yyruleno!=102);
-      /* (103) letBindings ::= letBindings argsep letBinding */ yytestcase(yyruleno==103);
+      /* (92) main ::= in */ yytestcase(yyruleno==92);
+      /* (93) in ::= */ yytestcase(yyruleno==93);
+      /* (94) state ::= percent_prefix conditionalformat */ yytestcase(yyruleno==94);
+      /* (99) expr ::= table */ yytestcase(yyruleno==99);
+      /* (100) expr ::= thisrowcol (OPTIMIZED OUT) */ assert(yyruleno!=100);
+      /* (101) listliteral ::= */ yytestcase(yyruleno==101);
+      /* (102) listliteral ::= listcell (OPTIMIZED OUT) */ assert(yyruleno!=102);
+      /* (103) listliteral ::= listcomma listcell */ yytestcase(yyruleno==103);
+      /* (104) listliteral ::= listsemi listcell */ yytestcase(yyruleno==104);
+      /* (107) exprList ::= */ yytestcase(yyruleno==107);
+      /* (108) letBindings ::= letBinding (OPTIMIZED OUT) */ assert(yyruleno!=108);
+      /* (109) letBindings ::= letBindings argsep letBinding */ yytestcase(yyruleno==109);
         break;
 /********** End reduce actions ************************************************/
   };

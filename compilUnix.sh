@@ -4,6 +4,6 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-cmake -B build-unix -DSK_PLATFORM=unix
+cmake -B build-unix -DSK_PLATFORM=unix -DSK_SPREADSHEET_TEST_MULTI_USER=ON
 cmake --build build-unix --parallel
 cmake --build build-unix --target run-tests

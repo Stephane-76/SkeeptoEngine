@@ -2,6 +2,7 @@
 // SkSpreadSheet Undo Redo
 //=============================================================================
 #include "../include/SkUndoRedoSp.hpp"
+#include "../include/SkSelect.hpp"
 #include "../include/SkWorkBook.hpp"
 #include "../include/SkLemonInterface.hpp"
 #include "../include/SkSpreadSheet.hpp" 
@@ -455,6 +456,9 @@ void UndoWriteSheetSh(Writer<StringBuffer>* sWriter, const tSharedString& sSheet
         // Commands always snapshot. tApi::IsUndoActif() decides whether the
         // finished command stays on the undo stack (see tApi::Do).
         m_Mode.Set(t_IsUndoActif);
+        // tApi::IsJson means "collaboration wire is JSON", not "this command is a replay".
+        // Local Do/Undo must snapshot CSS; GetMessage sets t_IsJson on the replay instance.
+        m_Mode.Clear(t_IsJson);
         // Capture current sequence ID for rebase
         m_SequenceId = 0;
         m_OperationId = 0;
@@ -2078,6 +2082,10 @@ void UndoWriteSheetSh(Writer<StringBuffer>* sWriter, const tSharedString& sSheet
                     throw(tExceptionInternalError(wStream.str()));
                 }
 			}
+			// Arrays are not typed into a cell: they are stored on attributes.
+			if (m_Value.IsArray()) {
+				return(false);
+			}
             // Intercept CellClass ============================================
             // Set Value in class ....
             tCellClass* wCellClass=wCell->Class();
@@ -3221,7 +3229,29 @@ void UndoWriteSheetSh(Writer<StringBuffer>* sWriter, const tSharedString& sSheet
     void tUndoFormat::Json(Writer<StringBuffer>* sWriter) {
         tUndoSpreadSheetCallBack::Json(sWriter);
         sWriter->Key(kJsonKeyFormat);
-        sWriter->String(m_Format.c_str());
+        // Do wire: emit the resolved cell CSS (includes accounting money "eur"/"usd").
+        // Peers apply under Locale us, so a bare format-string would pick usd instead of
+        // the originator's stored currency.
+        tString wFormatWire = m_Format;
+        if (!IsUndo()) {
+            tSheet* wSheet = Sheet();
+            if (wSheet != nullptr) {
+                tSelect wSelect;
+                const tString wRef = (m_RefRebase != "") ? m_RefRebase : m_Ref;
+                if (wSelect.Parse(wRef)) {
+                    if (tTempoPoint* wPoint = wSelect.ReturnTopLeftPoint()) {
+                        tCell* wCell = wSheet->Cell(wPoint->Row(), wPoint->Col());
+                        if ((wCell != nullptr) && (wCell->Css() != 0) && (wSheet->WorkBook() != nullptr)) {
+                            tString wResolved = wSheet->WorkBook()->CellFormat(wCell->Css());
+                            if (wResolved != "") {
+                                wFormatWire = wResolved;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        sWriter->String(wFormatWire.c_str());
         if (IsUndo()) {
             sWriter->Key(kJsonKeySave);
             sWriter->StartObject();
@@ -5948,7 +5978,18 @@ void UndoWriteSheetSh(Writer<StringBuffer>* sWriter, const tSharedString& sSheet
 
     tBool tUndoConditionaFormat::Undo() {
         if (!m_HadExistingBeforeDo) {
-            return(Sheet()->RemoveConditionalFormatByKey(Key()));
+            if (Sheet()->RemoveConditionalFormatByKey(Key())) {
+                return(true);
+            }
+            // Insert/delete may have moved the live range while KeyString stayed stale.
+            tConditionalFormat* wLive = Sheet()->ConditionalFormat(m_Type, m_RefRebase);
+            if (wLive == nullptr) {
+                wLive = Sheet()->ConditionalFormat(m_Type, m_Ref);
+            }
+            if (wLive == nullptr) {
+                return(false);
+            }
+            return(Sheet()->RemoveConditionalFormatByKey(wLive->Key()));
         }
 
         tConditionalFormat* wConditionalFormat = Sheet()->ConditionalFormat(m_Type, m_RefRebase);

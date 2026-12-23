@@ -216,6 +216,18 @@ namespace SkSpreadSheet {
         ///@param[in] sLexerToken tLexerToken*
         ///@return tBool
         SkInline tBool IsTableName(tLexerToken* sLexerToken);
+
+        /// @brief True when sName is a workbook data table (structured refs stay Table[Col]).
+        tBool IsDataTableName(const tString& sName);
+
+        /// @brief Register cell / named refs inside a stored-array index lexeme (first pass).
+        tBool CollectArrayIndexRefs(const tString& sLexeme);
+
+        /// @brief Compile one inner index expression into the current formula (parse pass).
+        tBool CompileArrayIndexExpr(const tString& sExpr);
+
+        /// @brief Flush the pending cell / sheet / name stack so inner index refs follow the base ref.
+        tBool FlushPendingArrayIndexBase(tStackLexerToken& sStack, tString& sAttribute);
 	public:
 		/// @brief		Constructor SkLemonFunction.
 		tLemonInterface();
@@ -485,6 +497,9 @@ namespace SkSpreadSheet {
 
         /// @brief		Push #This Row column ref from Excel shorthand @[Col] or [@Col].
         tBool PushThisRowColumn(tLexerToken* sCol);
+
+        /// @brief		Push stored-array index: compile inner [1] / [2,1] then emit ArrayIndex.
+        void PushArrayIndex(tLexerToken* sIndexToken);
 
 		/// @brief		Increment number of argument for function on stack (top). 
 		void IncArg();

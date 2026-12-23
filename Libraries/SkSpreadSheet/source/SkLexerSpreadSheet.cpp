@@ -198,19 +198,10 @@ namespace SkSpreadSheet {
 
 
     tBool tLexer::is_identifier_char(tChar c) noexcept  {
-        // UTF8 ? ==== Codepoint ==============================================
-        if ((c & 0x80) != 0x00) {
-            if ((c & 0xe0) == 0xc0) {
-                get(); // Skip
-                m_Column++;
-                return(true);
-            }
-            else {
-                get(); // Skip
-                get(); // Skip
-                m_Column++; 
-                return(true);
-            }
+        // UTF-8 lead or continuation bytes are identifier characters. Consumption of the
+        // whole sequence is done by ConsumeIdentifierChar(), not here.
+        if ((static_cast<tUByte>(c) & 0x80) != 0x00) {
+            return(true);
         }
         switch (c) {
         case 'a':
@@ -280,6 +271,24 @@ namespace SkSpreadSheet {
             return true;
         default:
             return false;
+        }
+    }
+
+    void tLexer::ConsumeIdentifierChar() noexcept {
+        const tUByte wLead = static_cast<tUByte>(peek());
+        tInt wLength = 1;
+        if ((wLead & 0x80) != 0x00) {
+            if ((wLead & 0xE0) == 0xC0) {
+                wLength = 2;
+            } else if ((wLead & 0xF0) == 0xE0) {
+                wLength = 3;
+            } else if ((wLead & 0xF8) == 0xF0) {
+                wLength = 4;
+            }
+            // Continuation or invalid lead: consume one byte so the lexer always advances.
+        }
+        for (tInt wIndex = 0; (wIndex < wLength) && (peek() != '\0'); ++wIndex) {
+            get();
         }
     }
 
@@ -666,8 +675,8 @@ namespace SkSpreadSheet {
 
     tLexerToken tLexer::identifier_or_sheet() noexcept {
         const tChar* start = m_beg;
-        get();
-        while (is_identifier_char(peek())) get();
+        ConsumeIdentifierChar();
+        while (is_identifier_char(peek())) ConsumeIdentifierChar();
         // Excel R1C1: MyNameR[-1]C[2] — trailing R begins RC offset, not part of the name.
         if (peek() == '[' && m_beg > start + 1 && *(m_beg - 1) == 'R') {
             const tChar* wRcStart = m_beg - 1;
@@ -845,8 +854,8 @@ namespace SkSpreadSheet {
     tLexerToken tLexer::Is_sheet() noexcept {
         tInt wSaveColumn = m_Column;
         const tChar* start = m_beg;
-        get();
-        while (is_identifier_char(peek())) get();
+        ConsumeIdentifierChar();
+        while (is_identifier_char(peek())) ConsumeIdentifierChar();
         // Is Sheet!
         if (peek()=='!') {
             get();
@@ -898,7 +907,7 @@ namespace SkSpreadSheet {
         auto followedByIdentThenCall = [&]() -> tBool {
             const tChar* wP = m_beg;
             if (!is_identifier_char(*wP)) return(false);
-            while (is_identifier_char(*wP)) ++wP;
+            while ((*wP != '\0') && is_identifier_char(*wP)) ++wP;
             while (is_space(*wP)) ++wP;
             return(*wP == '(');
         };
@@ -1146,10 +1155,13 @@ namespace SkSpreadSheet {
         const tChar* start = m_beg;
         get();
         if (is_identifier_char(peek())) {
-            while (is_identifier_char(peek())) get();
+            while (is_identifier_char(peek())) ConsumeIdentifierChar();
             return(tLexerToken(tKind::Attribute, start, m_beg));
         }
-        return(atom(tKind::Dot));
+        // Lone dot: it is already consumed by the get() above. atom() would consume one more character,
+        // so the token would be the character after the dot and, at the end of the text, the lexer
+        // would step over the terminator.
+        return(tLexerToken(tKind::Dot, start, 1));
     }
 
 
@@ -1265,7 +1277,7 @@ namespace SkSpreadSheet {
             "NewLine",        "End",            "Unexpected",   "NotCell",
             "LetBeginScope",  "LetBind",        "LetVarRef",    "LetEndScope",
             "LambdaRef",      "IfCond",         "IfElse",       "IfEnd",
-            "SpillRef",       "Power"
+            "SpillRef",       "Power",          "ArrayIndex"
         };
         return os << names[static_cast<int>(kind)];
     }

@@ -57,6 +57,7 @@ void tModelProperty::Json(Writer<StringBuffer>* sWriter) {
     case tVariantType::t_error: sWriter->String("e"); break;
     case tVariantType::t_date: sWriter->String("da"); break;
     case tVariantType::t_class: sWriter->String("c"); break;
+    case tVariantType::t_array: sWriter->String("a"); break;
     }
     sWriter->Key("l"); sWriter->String(m_Label().c_str());
     sWriter->Key("o"); sWriter->Int64(m_Order);
@@ -87,6 +88,7 @@ void tModelProperty::Json(const rapidjson::Value& sValue) {
     if (wTypeStr == "e") m_Type = tVariantType::t_error;
     if (wTypeStr == "da") m_Type = tVariantType::t_date;
     if (wTypeStr == "c") m_Type = tVariantType::t_class;
+    if (wTypeStr == "a") m_Type = tVariantType::t_array;
     
     m_Label=sValue["l"].GetString();
     m_Order=sValue["o"].GetInt64();

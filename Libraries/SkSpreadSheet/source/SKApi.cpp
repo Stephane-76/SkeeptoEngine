@@ -175,6 +175,10 @@ namespace SkSpreadSheet {
 
 	tBool tApi::CellValue(tIndex sRow, tIndex sCol, tVariant sValue,tSheet* sSheet) {
 		NormalizeSheet(&sSheet);
+		// Arrays are not typed into a cell: they are stored on attributes.
+		if (sValue.IsArray()) {
+			return(false);
+		}
 		tCell* wCell=sSheet->EnsureCell(sRow, sCol);
 		if (wCell == nullptr) return(false);
 		tWorkBook* wWorkBook = m_SpreadSheetContainer->ActiveWorkBook();
@@ -490,6 +494,10 @@ namespace SkSpreadSheet {
 
 	tBool tApi::UndoCellValue(tString sRef, tVariant sValue, tSheet* sSheet) {
 		NormalizeSheet(&sSheet);
+		// Arrays are not typed into a cell: they are stored on attributes.
+		if (sValue.IsArray()) {
+			return(false);
+		}
 		tUndoCellValue* wUndoCell = new tUndoCellValue(sRef, sValue, m_Mode, sSheet);
 		return(Do(wUndoCell));
 	}
@@ -676,6 +684,10 @@ namespace SkSpreadSheet {
 
 	tBool tApi::UndoCellAttribute(tString sRef, tString sAttribute, tVariant sVariant, tSheet* sSheet) {
 		NormalizeSheet(&sSheet);
+		// Any attribute may hold a flat array.
+		if (sVariant.IsArray() && (sVariant.Array() != nullptr)) {
+			sVariant.Array()->RejectNested();
+		}
 		tUndoCellAttribute* wUndoCellAttribute=new tUndoCellAttribute(sRef, sAttribute,sVariant, m_Mode, sSheet);
 		return(Do(wUndoCellAttribute));
 	}

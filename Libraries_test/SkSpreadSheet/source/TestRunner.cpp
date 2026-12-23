@@ -33,6 +33,7 @@
 #include "../include/TestSkMatrix.hpp"
 #include "../include/TestSkFindCell.hpp"
 #include "../include/TestSkFillSeries.hpp"
+#include "../include/TestSkVariantArray.hpp"
 
 
 #include <SkException.hpp>
@@ -80,6 +81,7 @@ int main(int argc, char* argv[]) {
     CPPUNIT_TEST_SUITE_REGISTRATION(TestSkInsertDeleteColRowByRect);
     CPPUNIT_TEST_SUITE_REGISTRATION(TestSkConditionalFormat);
     CPPUNIT_TEST_SUITE_REGISTRATION(TestSkMatrix);
+    CPPUNIT_TEST_SUITE_REGISTRATION(TestSkVariantArray);
     CPPUNIT_TEST_SUITE_REGISTRATION(TestSkFindCell);
     CPPUNIT_TEST_SUITE_REGISTRATION(TestSkFillSeries);
     CPPUNIT_TEST_SUITE_REGISTRATION(TestSkJsonPayload);

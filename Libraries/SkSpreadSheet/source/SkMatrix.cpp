@@ -455,29 +455,22 @@ namespace SkSpreadSheet {
         return static_cast<tIndex>(m_Rect.Width());
     }
 
-    tBool tMatrix::BroadcastResultSize(tIndex h1, tIndex w1, tIndex h2, tIndex w2, tIndex& outH, tIndex& outW) {
-        if (h1 == 0 || w1 == 0 || h2 == 0 || w2 == 0) {
+    tBool tMatrix::ResultSize(tIndex sHeight1, tIndex sWidth1, tIndex sHeight2, tIndex sWidth2,
+                              tIndex& sOutHeight, tIndex& sOutWidth) {
+        // An empty operand has no result.
+        if (sHeight1 == 0 || sWidth1 == 0 || sHeight2 == 0 || sWidth2 == 0) {
             return false;
         }
-        if (h1 == h2) {
-            outH = h1;
-        } else if (h1 == 1) {
-            outH = h2;
-        } else if (h2 == 1) {
-            outH = h1;
-        } else {
-            return false;
-        }
-        if (w1 == w2) {
-            outW = w1;
-        } else if (w1 == 1) {
-            outW = w2;
-        } else if (w2 == 1) {
-            outW = w1;
-        } else {
-            return false;
-        }
+        // Same broadcast rule as in-memory arrays: the larger size on each dimension, as in Excel (the cells
+        // one operand does not cover are #N/A, see OperandCovers).
+        sOutHeight = tVariantArray::BroadcastSize(sHeight1, sHeight2);
+        sOutWidth = tVariantArray::BroadcastSize(sWidth1, sWidth2);
         return true;
+    }
+
+    tBool tMatrix::OperandCovers(tIndex sHeight, tIndex sWidth, tIndex sRow, tIndex sCol) {
+        // A dimension of size 1 is repeated over the whole result; any other size stops at its own extent.
+        return tVariantArray::BroadcastCoversIndex(sHeight, sRow) && tVariantArray::BroadcastCoversIndex(sWidth, sCol);
     }
 
     tVariant tMatrix::ApplyBinaryOperation(tVariant& sVariant, const tTempoRect& sResultRect, tBinaryOperation sOperation, tBool sScalarOnLeft) {
@@ -550,7 +543,7 @@ namespace SkSpreadSheet {
         const tIndex w2 = sMatrix->Width();
         tIndex wOutH = 0;
         tIndex wOutW = 0;
-        if (!BroadcastResultSize(h1, w1, h2, w2, wOutH, wOutW)) {
+        if (!ResultSize(h1, w1, h2, w2, wOutH, wOutW)) {
             m_Value.Clear();
             m_Value.SetError(tClassError(tTypeError::t_value, ""));
             return m_Value;
@@ -623,6 +616,12 @@ namespace SkSpreadSheet {
 
         for (tIndex wRow = 0; wRow < wLimitH; ++wRow) {
             for (tIndex wCol = 0; wCol < wLimitW; ++wCol) {
+                // Shapes that cannot be broadcast: a result cell outside one of the operands is #N/A (Excel).
+                // The first cell (0, 0) is always covered by both operands, so wFirstResult is never #N/A here.
+                if (!OperandCovers(h1, w1, wRow, wCol) || !OperandCovers(h2, w2, wRow, wCol)) {
+                    wResultMatrix.SetValue(wRow, wCol, tVariant(tClassError(tTypeError::t_na, "")));
+                    continue;
+                }
                 const tIndex i1 = (h1 == 1) ? 0 : wRow;
                 const tIndex j1 = (w1 == 1) ? 0 : wCol;
                 const tIndex i2 = (h2 == 1) ? 0 : wRow;

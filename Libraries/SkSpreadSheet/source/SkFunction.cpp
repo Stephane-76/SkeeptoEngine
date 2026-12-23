@@ -91,9 +91,9 @@ namespace SkSpreadSheet {
         
         // Pop N arguments from the stack (last argument first in RPN)
         for (tShort i = 0; i < sNbArg && !sStackElems->empty(); i++) {
-            tStackElem wStackElem = sStackElems->top();
+            // The elem leaves the stack: move it out (no deep copy of its variant / array), then drop the empty shell.
+            wArgs.push_back(std::move(sStackElems->top()));
             sStackElems->pop();
-            wArgs.push_back(wStackElem);
         }
         
         return wArgs;
@@ -130,7 +130,7 @@ namespace SkSpreadSheet {
             }
             case tStackType::t_Array: {
                 // Excel @: an array used where a scalar is expected is the top-left element.
-                tArrayValue* wArr = sArg.Array();
+                tVariantArray* wArr = sArg.Array();
                 if (wArr != nullptr && wArr->Count() > 0) {
                     sOut = tCell::CalculableScalarFromVariant(wArr->At(0, 0));
                     return true;
@@ -179,10 +179,10 @@ namespace SkSpreadSheet {
         return false;
     }
 
-    tBool tFunction::StackElemToArray(const tStackElem& sArg, tArrayValue& sOut) {
+    tBool tFunction::StackElemToArray(const tStackElem& sArg, tVariantArray& sOut) {
         switch (sArg.Type()) {
             case tStackType::t_Array: {
-                tArrayValue* wArr = sArg.Array();
+                tVariantArray* wArr = sArg.Array();
                 if (wArr == nullptr) return false;
                 sOut = *wArr;
                 return true;
@@ -199,12 +199,13 @@ namespace SkSpreadSheet {
                 if (wBottom < wTop || wRight < wLeft) return false;
                 const tIndex wRows = wBottom - wTop + 1;
                 const tIndex wCols = wRight - wLeft + 1;
-                sOut = tArrayValue(wRows, wCols);
+                sOut = tVariantArray(wRows, wCols);
                 for (tIndex r = 0; r < wRows; ++r) {
                     for (tIndex c = 0; c < wCols; ++c) {
                         tCell* wCell = wCr->Cell(wTop + r, wLeft + c);
                         if (wCell != nullptr) {
-                            sOut.At(r, c) = wCell->CalculableValue();
+                            // A range cell contributes a scalar: nested arrays are not allowed.
+                            sOut.Set(r, c, tCell::CalculableScalarFromVariant(wCell->CalculableValue()));
                         }
                     }
                 }
@@ -212,16 +213,27 @@ namespace SkSpreadSheet {
             }
             case tStackType::t_Cell:
             case tStackType::t_Attribute: {
-                tCell* wCell = sArg.Cell();
-                sOut = tArrayValue(1, 1);
+                // A stored array is the same type as the result: copy it once, straight from the cell.
+                const tVariantArray* wStored = sArg.StoredArray();
+                if ((wStored != nullptr) && (wStored->Count() > 0)) {
+                    sOut = *wStored;
+                    return true;
+                }
+                const tCell* wCell = sArg.Cell();
+                sOut = tVariantArray(1, 1);
                 if (wCell != nullptr) {
-                    sOut.At(0, 0) = wCell->CalculableValue();
+                    sOut.Set(0, 0, tCell::CalculableScalarFromVariant(wCell->CalculableValue()));
                 }
                 return true;
             }
             case tStackType::t_Variant: {
-                sOut = tArrayValue(1, 1);
-                sOut.At(0, 0) = sArg.Variant();
+                const tVariantArray* wStored = sArg.StoredArray();
+                if ((wStored != nullptr) && (wStored->Count() > 0)) {
+                    sOut = *wStored;
+                    return true;
+                }
+                sOut = tVariantArray(1, 1);
+                sOut.Set(0, 0, sArg.Variant());
                 return true;
             }
             default:

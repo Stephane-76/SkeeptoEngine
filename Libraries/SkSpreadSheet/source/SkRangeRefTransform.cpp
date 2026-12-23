@@ -635,6 +635,44 @@ namespace SkSpreadSheet {
             ioStack.clear();
         }
 
+        tBool LabelSquareLooksLikeArrayIndex(const tLexerToken& sSquareToken) {
+            tLexer wInner(sSquareToken.Lexeme().c_str());
+            tLexerToken wTok = wInner.next();
+            while (!wTok.is_one_of(tKind::End, tKind::Unexpected)) {
+                if (wTok.is_one_of(tKind::Cell, tKind::Integer, tKind::Float, tKind::Sheet)) {
+                    return true;
+                }
+                wTok = wInner.next();
+            }
+            return false;
+        }
+
+        void CollectArrayIndexInnerRefs(std::vector<tCollectedRef>& ioRefs, const tHostContext& sHost,
+                                        const tLexerToken& sSquareToken) {
+            tLexer wInner(sSquareToken.Lexeme().c_str());
+            tLocale* const wLocale = tApplication::Instance()->Locale();
+            wInner.SeparatorArg(wLocale->Arg());
+            wInner.SeparatorDecimal(wLocale->Decimal());
+            std::vector<tLexerToken> wStack;
+            tLexerToken wTok = wInner.next();
+            while (!wTok.is_one_of(tKind::End, tKind::Unexpected)) {
+                const tKind wKind = wTok.Kind();
+                const tLexerToken wNext = wInner.next();
+                if (wKind == tKind::Sheet || wKind == tKind::Cell || wKind == tKind::Colon) {
+                    wStack.push_back(wTok);
+                } else if (wKind == tKind::Identifier && !wNext.is(tKind::LeftParen)) {
+                    tLexerToken wName = wTok;
+                    wName.Kind(tKind::Name);
+                    wStack.push_back(wName);
+                    FlushRefStackCollect(ioRefs, sHost, wStack);
+                } else {
+                    FlushRefStackCollect(ioRefs, sHost, wStack);
+                }
+                wTok = wNext;
+            }
+            FlushRefStackCollect(ioRefs, sHost, wStack);
+        }
+
         void CollectTableRef(std::vector<tCollectedRef>& ioRefs, const tHostContext& sHost,
                              const tLexerToken* sTableToken, const tLexerToken& sSquareToken) {
             tCollectedRef wRef;
@@ -684,6 +722,7 @@ namespace SkSpreadSheet {
             std::vector<tLexerToken> wStackCell;
             tLexerToken wLexerToken = wLex.next();
             tBool wSkipNextLabelSquare = false;
+            tKind wPrevKind = tKind::End;
 
             while (!wLexerToken.is_one_of(tKind::End, tKind::Unexpected)) {
                 const tKind wKind = wLexerToken.Kind();
@@ -716,13 +755,37 @@ namespace SkSpreadSheet {
                         ResolveCollectedRef(wNameRef, sHost, wNameStack);
                         PushCollectedRef(outRefs, wNameRef);
                     } else if (wNextToken.is(tKind::LabelSquare)) {
-                        CollectTableRef(outRefs, sHost, &wLexerToken, wNextToken);
+                        tBool wIsTable = true;
+                        if (sHost.WorkBook != nullptr) {
+                            tRange* wNamed = sHost.WorkBook->FindRangeNamed(wLexerToken.Lexeme());
+                            wIsTable = (wNamed != nullptr) && wNamed->IsData();
+                        }
+                        if (wIsTable) {
+                            CollectTableRef(outRefs, sHost, &wLexerToken, wNextToken);
+                        } else {
+                            tCollectedRef wNameRef;
+                            wNameRef.kind = "name";
+                            wNameRef.text = wLexerToken.Lexeme();
+                            std::vector<tLexerToken> wNameStack;
+                            tLexerToken wAsName = wLexerToken;
+                            wAsName.Kind(tKind::Name);
+                            wNameStack.push_back(wAsName);
+                            ResolveCollectedRef(wNameRef, sHost, wNameStack);
+                            PushCollectedRef(outRefs, wNameRef);
+                            CollectArrayIndexInnerRefs(outRefs, sHost, wNextToken);
+                        }
                         wSkipNextLabelSquare = true;
                     }
                     break;
                 case tKind::LabelSquare:
                     if (!wSkipNextLabelSquare) {
-                        CollectTableRef(outRefs, sHost, nullptr, wLexerToken);
+                        if ((wPrevKind == tKind::Cell) || (wPrevKind == tKind::Attribute)
+                            || (wPrevKind == tKind::RightParen) || (wPrevKind == tKind::Hash)
+                            || LabelSquareLooksLikeArrayIndex(wLexerToken)) {
+                            CollectArrayIndexInnerRefs(outRefs, sHost, wLexerToken);
+                        } else {
+                            CollectTableRef(outRefs, sHost, nullptr, wLexerToken);
+                        }
                     }
                     wSkipNextLabelSquare = false;
                     break;
@@ -734,6 +797,7 @@ namespace SkSpreadSheet {
                     FlushRefStackCollect(outRefs, sHost, wStackCell);
                 }
 
+                wPrevKind = wKind;
                 wLexerToken = wNextToken;
             }
 

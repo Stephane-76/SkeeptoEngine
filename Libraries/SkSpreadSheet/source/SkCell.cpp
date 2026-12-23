@@ -508,7 +508,8 @@ namespace SkSpreadSheet {
 		// Pop the arguments (top of stack is the last argument).
 		std::vector<tStackElem> wArgs;
 		for (tShort i = 0; i < wNbArg && sStackElem != nullptr && !sStackElem->empty(); ++i) {
-			wArgs.push_back(sStackElem->top());
+			// The argument leaves the stack: move it out instead of deep-copying it.
+			wArgs.push_back(std::move(sStackElem->top()));
 			sStackElem->pop();
 		}
 		std::reverse(wArgs.begin(), wArgs.end());
@@ -647,15 +648,16 @@ namespace SkSpreadSheet {
 			const tIndex wH = static_cast<tIndex>(wArrayRows.size());
 			if (wH == 1 && wW == 1) {
 				// A 1x1 literal is a plain scalar (Excel ={42} == 42): avoid a needless 1x1 spill.
-				tVariant wOnly = wArrayRows[0][0];
+				tVariant wOnly = std::move(wArrayRows[0][0]);
 				wArrayRows.clear();
-				wStackElems.push(tStackElem(wOnly));
+				wStackElems.push(tStackElem(std::move(wOnly)));
 				return;
 			}
-			tArrayValue* wLit = new tArrayValue(wH, wW);
+			tVariantArray* wLit = new tVariantArray(wH, wW);
 			for (tIndex rr = 0; rr < wH; rr++) {
 				for (tIndex cc = 0; cc < wW; cc++) {
-					wLit->At(rr, cc) = wArrayRows[rr][cc];
+					// The rows are cleared just below: take their variants instead of copying them.
+					wLit->At(rr, cc) = std::move(wArrayRows[rr][cc]);
 				}
 			}
 			wArrayRows.clear();
@@ -752,9 +754,12 @@ namespace SkSpreadSheet {
 			case tKind::LessThan:
 			case tKind::LessThanOrEqual:
 	        case tKind::Ampersand: {
-                // OPTIMIZATION: Save top value before pop to avoid double access
-                tStackElem wStackElemWork=wStackElems.top();
-                wVariantWork = wStackElemWork.Value();
+                // OPTIMIZATION: Save top value before pop to avoid double access.
+                // The right operand leaves the stack: move it out instead of deep-copying it.
+                tStackElem wStackElemWork=std::move(wStackElems.top());
+                // Its value is taken too (string / stored array not copied): below, only the type, range and
+                // in-memory array of wStackElemWork are read, never its variant.
+                wVariantWork = wStackElemWork.TakeValue();
                 wStackElems.pop();
                 // When matrix spill runs, do not fall through to scalar +/-/etc. on first-cell values (would push 0+0 and corrupt stack).
                 tBool wMatrixOperatorDone = false;
@@ -763,11 +768,15 @@ namespace SkSpreadSheet {
                 tBool wMatrixSpillMultiCell = false;
                 tBool wTopClass=false;
 
-                tStackElem wStackElemTop;
+                // The left operand stays on the stack and is read in place (no deep copy of its variant / array).
+                // The reference is valid until that elem is popped (pushes do not move the elems of a std::stack),
+                // and every branch below pops it only after its last read. With an empty stack (unary operator)
+                // it designates an empty placeholder.
+                const tStackElem wNoStackElemTop;
+                const tStackElem& wStackElemTop = wStackElems.empty() ? wNoStackElemTop : wStackElems.top();
 
                 tVariant wTopValue; // Save top value to avoid repeated top() calls
                 if (!wStackElems.empty()) {
-                    wStackElemTop=wStackElems.top();
                     wTopValue = wStackElemTop.Value();
                     // Class-like only for a real variant class on stack; do NOT use Value().IsClass() for Range/Cell
                     // (Value() is first-cell value — looks like a plain number and wrongly enables the scalar path).
@@ -818,11 +827,11 @@ namespace SkSpreadSheet {
                             // multi-cell range is read into a temporary, and a scalar (variant / single cell) stays
                             // nullptr and falls back to its scalar value. One path then handles array op array (with
                             // Excel broadcasting), array op range, and array op scalar.
-                            tArrayValue wLeftTmp;
-                            tArrayValue wRightTmp;
-                            tArrayValue* wLeftArr = nullptr;
-                            tArrayValue* wRightArr = nullptr;
-                            auto wAsArray = [](const tStackElem& sE, tArrayValue& sTmp, tArrayValue*& sArr) {
+                            tVariantArray wLeftTmp;
+                            tVariantArray wRightTmp;
+                            tVariantArray* wLeftArr = nullptr;
+                            tVariantArray* wRightArr = nullptr;
+                            auto wAsArray = [](const tStackElem& sE, tVariantArray& sTmp, tVariantArray*& sArr) {
                                 if (sE.Type() == tStackType::t_Array && sE.Array() != nullptr) {
                                     sArr = sE.Array();
                                     return;
@@ -838,11 +847,14 @@ namespace SkSpreadSheet {
                                     if (wCr != nullptr && wBot >= wTop && wRight >= wLeft) {
                                         const tIndex wRows = wBot - wTop + 1;
                                         const tIndex wCols = wRight - wLeft + 1;
-                                        sTmp = tArrayValue(wRows, wCols);
+                                        sTmp = tVariantArray(wRows, wCols);
                                         for (tIndex r = 0; r < wRows; r++) {
                                             for (tIndex c = 0; c < wCols; c++) {
                                                 tCell* wc = wCr->Cell(wTop + r, wLeft + c);
-                                                if (wc != nullptr) sTmp.At(r, c) = wc->CalculableValue();
+                                                if (wc != nullptr) {
+                                                    // A range cell contributes a scalar: nested arrays are not allowed.
+                                                    sTmp.Set(r, c, tCell::CalculableScalarFromVariant(wc->CalculableValue()));
+                                                }
                                             }
                                         }
                                         sArr = &sTmp;
@@ -852,26 +864,30 @@ namespace SkSpreadSheet {
                             wAsArray(wStackElemTop, wLeftTmp, wLeftArr);
                             wAsArray(wStackElemWork, wRightTmp, wRightArr);
 
-                            const tIndex wLH = wLeftArr ? wLeftArr->m_Rows : 1;
-                            const tIndex wLW = wLeftArr ? wLeftArr->m_Cols : 1;
-                            const tIndex wRH = wRightArr ? wRightArr->m_Rows : 1;
-                            const tIndex wRW = wRightArr ? wRightArr->m_Cols : 1;
-                            const tIndex wAH = (wLH > wRH) ? wLH : wRH;
-                            const tIndex wAW = (wLW > wRW) ? wLW : wRW;
-                            // Excel broadcasting: each dimension of every operand must be 1 or the common maximum.
-                            const tBool wDimBad =
-                                !((wLH == 1 || wLH == wAH) && (wLW == 1 || wLW == wAW) &&
-                                  (wRH == 1 || wRH == wAH) && (wRW == 1 || wRW == wAW));
-                            if (wDimBad || wAH <= 0 || wAW <= 0) {
+                            const tIndex wLH = wLeftArr ? wLeftArr->Rows() : 1;
+                            const tIndex wLW = wLeftArr ? wLeftArr->Cols() : 1;
+                            const tIndex wRH = wRightArr ? wRightArr->Rows() : 1;
+                            const tIndex wRW = wRightArr ? wRightArr->Cols() : 1;
+                            // An empty operand has no result.
+                            if (wLH <= 0 || wLW <= 0 || wRH <= 0 || wRW <= 0) {
                                 if (!wStackElems.empty()) wStackElems.pop();
                                 wStackElems.push(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
                                 break;
                             }
-                            tArrayValue* wOut = new tArrayValue(wAH, wAW);
+                            // Excel broadcasting: the result takes the larger size on each dimension; a size of 1
+                            // is reused for every index and a result cell outside one of the operands is #N/A.
+                            const tIndex wAH = tVariantArray::BroadcastSize(wLH, wRH);
+                            const tIndex wAW = tVariantArray::BroadcastSize(wLW, wRW);
+                            tVariantArray* wOut = new tVariantArray(wAH, wAW);
                             for (tIndex r = 0; r < wAH; r++) {
                                 for (tIndex c = 0; c < wAW; c++) {
-                                    tVariant wL = wLeftArr ? wLeftArr->At(wLH == 1 ? 0 : r, wLW == 1 ? 0 : c) : wTopValue;
-                                    tVariant wR = wRightArr ? wRightArr->At(wRH == 1 ? 0 : r, wRW == 1 ? 0 : c) : wVariantWork;
+                                    if ((wLeftArr && !wLeftArr->BroadcastCovers(r, c)) ||
+                                        (wRightArr && !wRightArr->BroadcastCovers(r, c))) {
+                                        wOut->At(r, c) = tVariant(tClassError(tTypeError::t_na, ""));
+                                        continue;
+                                    }
+                                    tVariant wL = wLeftArr ? wLeftArr->AtBroadcast(r, c) : wTopValue;
+                                    tVariant wR = wRightArr ? wRightArr->AtBroadcast(r, c) : wVariantWork;
                                     tVariant wV;
                                     switch (wOpKind) {
                                         case tKind::Plus:               wV = wL + wR; break;
@@ -926,39 +942,56 @@ namespace SkSpreadSheet {
                             if (wIsCompare) {
                                 const tBool wLeftMatrix = (wRangeTop != nullptr && !wRangeTop->IsCell());
                                 const tBool wRightMatrix = (wRangeWork != nullptr && !wRangeWork->IsCell());
-                                tIndex wCmpH = 1;
-                                tIndex wCmpW = 1;
+                                // Extent of each operand (a scalar counts as 1x1).
+                                tIndex wCmpLH = 1;
+                                tIndex wCmpLW = 1;
+                                tIndex wCmpRH = 1;
+                                tIndex wCmpRW = 1;
                                 if (wLeftMatrix) {
-                                    wCmpH = wRangeTop->IterateBottom() - wRangeTop->TopIndex() + 1;
-                                    wCmpW = wRangeTop->IterateRight() - wRangeTop->LeftIndex() + 1;
-                                } else if (wRightMatrix) {
-                                    wCmpH = wRangeWork->IterateBottom() - wRangeWork->TopIndex() + 1;
-                                    wCmpW = wRangeWork->IterateRight() - wRangeWork->LeftIndex() + 1;
+                                    wCmpLH = wRangeTop->IterateBottom() - wRangeTop->TopIndex() + 1;
+                                    wCmpLW = wRangeTop->IterateRight() - wRangeTop->LeftIndex() + 1;
                                 }
-                                // Two matrices must share dimensions (no broadcasting for comparisons here).
-                                tBool wDimMismatch = false;
-                                if (wLeftMatrix && wRightMatrix) {
-                                    const tIndex wRH = wRangeWork->IterateBottom() - wRangeWork->TopIndex() + 1;
-                                    const tIndex wRW = wRangeWork->IterateRight() - wRangeWork->LeftIndex() + 1;
-                                    if (wRH != wCmpH || wRW != wCmpW) wDimMismatch = true;
+                                if (wRightMatrix) {
+                                    wCmpRH = wRangeWork->IterateBottom() - wRangeWork->TopIndex() + 1;
+                                    wCmpRW = wRangeWork->IterateRight() - wRangeWork->LeftIndex() + 1;
                                 }
-                                if (wDimMismatch || wCmpH <= 0 || wCmpW <= 0) {
+                                // An empty operand has no result.
+                                if (wCmpLH <= 0 || wCmpLW <= 0 || wCmpRH <= 0 || wCmpRW <= 0) {
                                     if (!wStackElems.empty()) wStackElems.pop();
                                     wStackElems.push(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
                                     break;
                                 }
+                                // Excel broadcasting, same rule as the arithmetic operators: the result takes the
+                                // larger size on each dimension; a size of 1 is reused for every index and a result
+                                // cell outside one of the operands is #N/A.
+                                const tIndex wCmpH = tVariantArray::BroadcastSize(wCmpLH, wCmpRH);
+                                const tIndex wCmpW = tVariantArray::BroadcastSize(wCmpLW, wCmpRW);
                                 auto wCmpCell = [](tRange* sRange, tIndex sR, tIndex sC) -> tVariant {
                                     if (sRange == nullptr) return(tVariant());
                                     tColRowCellRange* wCr = sRange->ColRowCellRange();
                                     if (wCr == nullptr) return(tVariant());
                                     tCell* wCell = wCr->Cell(sRange->TopIndex() + sR, sRange->LeftIndex() + sC);
-                                    return((wCell != nullptr) ? wCell->CalculableValue() : tVariant());
+                                    if (wCell == nullptr) {
+                                        return(tVariant());
+                                    }
+                                    return(tCell::CalculableScalarFromVariant(wCell->CalculableValue()));
                                 };
-                                tArrayValue* wCmpArr = new tArrayValue(wCmpH, wCmpW);
+                                tVariantArray* wCmpArr = new tVariantArray(wCmpH, wCmpW);
                                 for (tIndex r = 0; r < wCmpH; r++) {
                                     for (tIndex c = 0; c < wCmpW; c++) {
-                                        tVariant wL = wLeftMatrix ? wCmpCell(wRangeTop, r, c) : wTopValue;
-                                        tVariant wR = wRightMatrix ? wCmpCell(wRangeWork, r, c) : wVariantWork;
+                                        if (!tVariantArray::BroadcastCoversIndex(wCmpLH, r) ||
+                                            !tVariantArray::BroadcastCoversIndex(wCmpLW, c) ||
+                                            !tVariantArray::BroadcastCoversIndex(wCmpRH, r) ||
+                                            !tVariantArray::BroadcastCoversIndex(wCmpRW, c)) {
+                                            wCmpArr->At(r, c) = tVariant(tClassError(tTypeError::t_na, ""));
+                                            continue;
+                                        }
+                                        tVariant wL = wLeftMatrix
+                                            ? wCmpCell(wRangeTop, (wCmpLH == 1) ? 0 : r, (wCmpLW == 1) ? 0 : c)
+                                            : wTopValue;
+                                        tVariant wR = wRightMatrix
+                                            ? wCmpCell(wRangeWork, (wCmpRH == 1) ? 0 : r, (wCmpRW == 1) ? 0 : c)
+                                            : wVariantWork;
                                         tBool wB = false;
                                         switch (wCmpKind) {
                                             case tKind::Equal:              wB = (wL == wR); break;
@@ -1005,11 +1038,9 @@ namespace SkSpreadSheet {
                                 };
                                 wFoldRangeToImplicit(wStackElemWork, wVariantWork);
                                 if (!wStackElems.empty()) {
-                                    wStackElemTop = wStackElems.top();
-                                    wTopValue = wStackElemTop.Value();
-                                    wFoldRangeToImplicit(wStackElemTop, wTopValue);
-                                    wStackElems.pop();
-                                    wStackElems.push(wStackElemTop);
+                                    // Fold the left operand in its stack slot, so wStackElemTop (a reference
+                                    // to that slot) sees the folded elem.
+                                    wFoldRangeToImplicit(wStackElems.top(), wTopValue);
                                 }
                                 wRangeWork = wStackElemWork.Range();
                                 wRangeTop = wStackElems.empty() ? nullptr : wStackElemTop.Range();
@@ -1069,7 +1100,7 @@ namespace SkSpreadSheet {
                                 tIndex wC = ColIndex();
                                 tIndex wH = 0;
                                 tIndex wW = 0;
-                                if (tMatrix::BroadcastResultSize(
+                                if (tMatrix::ResultSize(
                                         wMatrixTop.Height(), wMatrixTop.Width(),
                                         wMatrixWork.Height(), wMatrixWork.Width(),
                                         wH, wW)) {
@@ -1218,6 +1249,90 @@ namespace SkSpreadSheet {
                     wStackElems.push(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
                     break;
                 }
+                // Stored tVariant arrays: element-wise ops stay in the cell (no spill).
+                if (!wStackElems.empty() && (wTopValue.IsArray() || wVariantWork.IsArray())) {
+                    const tKind wOpKind = wItem.Kind();
+                    const tBool wIsArith =
+                        (wOpKind == tKind::Plus) || (wOpKind == tKind::Minus) ||
+                        (wOpKind == tKind::Times) || (wOpKind == tKind::Divide) ||
+                        (wOpKind == tKind::Power) || (wOpKind == tKind::Ampersand);
+                    const tBool wIsCmp =
+                        (wOpKind == tKind::Equal) || (wOpKind == tKind::NotEqual) ||
+                        (wOpKind == tKind::GreaterThan) || (wOpKind == tKind::GreaterThanOrEqual) ||
+                        (wOpKind == tKind::LessThan) || (wOpKind == tKind::LessThanOrEqual);
+                    if (wIsArith || wIsCmp) {
+                        tVariant wValue;
+                        if (wIsArith) {
+                            switch (wOpKind) {
+                                case tKind::Plus: wValue = wTopValue + wVariantWork; break;
+                                case tKind::Minus: wValue = wTopValue - wVariantWork; break;
+                                case tKind::Times: wValue = wTopValue * wVariantWork; break;
+                                case tKind::Divide: wValue = wTopValue / wVariantWork; break;
+                                case tKind::Power: wValue = VariantPower(wTopValue, wVariantWork); break;
+                                case tKind::Ampersand: wValue = Ampersand(wTopValue, wVariantWork); break;
+                                default: break;
+                            }
+                        } else {
+                            tIndex wLeftRows = 1;
+                            tIndex wLeftCols = 1;
+                            tIndex wRightRows = 1;
+                            tIndex wRightCols = 1;
+                            if (wTopValue.IsArray() && (wTopValue.Array() != nullptr)) {
+                                wLeftRows = wTopValue.Array()->Rows();
+                                wLeftCols = wTopValue.Array()->Cols();
+                            }
+                            if (wVariantWork.IsArray() && (wVariantWork.Array() != nullptr)) {
+                                wRightRows = wVariantWork.Array()->Rows();
+                                wRightCols = wVariantWork.Array()->Cols();
+                            }
+                            if ((wLeftRows <= 0) || (wLeftCols <= 0) || (wRightRows <= 0) || (wRightCols <= 0)) {
+                                // An empty operand has no result.
+                                wValue.SetError(tClassError(tTypeError::t_value, ""));
+                            } else {
+                                // Excel broadcasting: larger size on each dimension, #N/A outside an operand.
+                                const tIndex wRows = tVariantArray::BroadcastSize(wLeftRows, wRightRows);
+                                const tIndex wCols = tVariantArray::BroadcastSize(wLeftCols, wRightCols);
+                                // Point at the operands instead of copying them: copying a whole
+                                // array variant per cell made the comparison quadratic.
+                                const tVariantArray* wLeftArray = wTopValue.IsArray() ? wTopValue.Array() : nullptr;
+                                const tVariantArray* wRightArray = wVariantWork.IsArray() ? wVariantWork.Array() : nullptr;
+                                tVariantArray wOut(wRows, wCols);
+                                for (tIndex wRow = 0; wRow < wRows; ++wRow) {
+                                    for (tIndex wCol = 0; wCol < wCols; ++wCol) {
+                                        if (((wLeftArray != nullptr) && !wLeftArray->BroadcastCovers(wRow, wCol)) ||
+                                            ((wRightArray != nullptr) && !wRightArray->BroadcastCovers(wRow, wCol))) {
+                                            wOut.Set(wRow, wCol, tVariant(tClassError(tTypeError::t_na, "")));
+                                            continue;
+                                        }
+                                        const tVariant* wL = &wTopValue;
+                                        const tVariant* wR = &wVariantWork;
+                                        if (wLeftArray != nullptr) {
+                                            wL = &wLeftArray->AtBroadcast(wRow, wCol);
+                                        }
+                                        if (wRightArray != nullptr) {
+                                            wR = &wRightArray->AtBroadcast(wRow, wCol);
+                                        }
+                                        tBool wCmp = false;
+                                        switch (wOpKind) {
+                                            case tKind::Equal: wCmp = (*wL == *wR); break;
+                                            case tKind::NotEqual: wCmp = !(*wL == *wR); break;
+                                            case tKind::GreaterThan: wCmp = (*wL > *wR); break;
+                                            case tKind::GreaterThanOrEqual: wCmp = (*wL >= *wR); break;
+                                            case tKind::LessThan: wCmp = (*wL < *wR); break;
+                                            case tKind::LessThanOrEqual: wCmp = (*wL <= *wR); break;
+                                            default: break;
+                                        }
+                                        wOut.Set(wRow, wCol, tVariant(wCmp));
+                                    }
+                                }
+                                wValue.SetArray(std::move(wOut));
+                            }
+                        }
+                        wStackElems.pop();
+                        wStackElems.push(tStackElem(std::move(wValue)));
+                        break;
+                    }
+                }
                 if (!wStackElems.empty() &&
                     wScalarLikeOperand(wStackElemWork, wVariantWork) &&
                     wScalarLikeOperand(wStackElemTop, wTopValue) &&
@@ -1279,7 +1394,7 @@ namespace SkSpreadSheet {
                         default: { break; }
                     }
                     wStackElems.pop();
-                    wStackElems.push(tStackElem(wValue));
+                    wStackElems.push(tStackElem(std::move(wValue)));
                     break;
                 }  else {
                     if (wStackElems.empty()) {
@@ -1329,7 +1444,7 @@ namespace SkSpreadSheet {
                             }
                             // OPTIMIZATION: Always replace for these operators (no need to check again)
                             wStackElems.pop();
-                            wStackElems.push(tStackElem(wValue));
+                            wStackElems.push(tStackElem(std::move(wValue)));
                             break;
                         }
                     } else {
@@ -1373,7 +1488,7 @@ namespace SkSpreadSheet {
                                 }
                                 // OPTIMIZATION: Always replace for these operators (no need to check again)
                                 wStackElems.pop();
-                                wStackElems.push(tStackElem(wValue));
+                                wStackElems.push(tStackElem(std::move(wValue)));
                             }
                         }
                     }
@@ -1606,6 +1721,78 @@ after_left_curly:
 			
 			break;
 			}
+			// Stored-array index: pop 1 or 2 indices, pop the array, push the 1-based element (Excel INDEX).
+			case tKind::ArrayIndex: {
+				tShort wIndexCount = wItem.Value().Extra();
+				if (wIndexCount < 1) {
+					wIndexCount = 1;
+				}
+				tVariant wIndex2;
+				tVariant wIndex1;
+				tBool wIndexOk = true;
+				if (wIndexCount >= 2) {
+					if (wStackElems.empty()) {
+						wIndexOk = false;
+					} else {
+						wIndex2 = wStackElems.top().TakeValue();
+						wStackElems.pop();
+					}
+				}
+				if (wStackElems.empty()) {
+					wIndexOk = false;
+				} else {
+					wIndex1 = wStackElems.top().TakeValue();
+					wStackElems.pop();
+				}
+				if (wStackElems.empty()) {
+					wIndexOk = false;
+				}
+				if (!wIndexOk) {
+					wStackElems.push(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
+					break;
+				}
+				// The array operand stays on the stack until the element is read: a stored array
+				// is indexed in place instead of being deep-copied by Value() to return one cell.
+				tVariant wElement;
+				{
+					const tStackElem& wArrayElem = wStackElems.top();
+					const tVariantArray* wStored = wArrayElem.StoredArray();
+					if (wIndex1.IsError()) {
+						wElement = wIndex1;
+					} else if ((wIndexCount >= 2) && wIndex2.IsError()) {
+						wElement = wIndex2;
+					} else if (wStored == nullptr) {
+						// Not an array: an error operand propagates, anything else is #VALUE!.
+						const tVariant wArrayVal = wArrayElem.Value();
+						if (wArrayVal.IsError()) {
+							wElement = wArrayVal;
+						} else {
+							wElement.SetError(tClassError(tTypeError::t_value, ""));
+						}
+					} else if ((!wIndex1.IsNumeric()) || ((wIndexCount >= 2) && (!wIndex2.IsNumeric()))) {
+						wElement.SetError(tClassError(tTypeError::t_value, ""));
+					} else {
+						tIndex wUseRow = static_cast<tIndex>(wIndex1.Numeric());
+						tIndex wUseCol = 1;
+						if (wIndexCount >= 2) {
+							wUseCol = static_cast<tIndex>(wIndex2.Numeric());
+						} else if ((wStored->Rows() == 1) && (wStored->Cols() > 1)) {
+							// Excel INDEX(array, n) on a single-row array treats n as the column.
+							wUseCol = wUseRow;
+							wUseRow = 1;
+						}
+						if ((wUseRow < 1) || (wUseCol < 1)
+						    || (wUseRow > wStored->Rows()) || (wUseCol > wStored->Cols())) {
+							wElement.SetError(tClassError(tTypeError::t_ref, ""));
+						} else {
+							wElement = wStored->At(wUseRow - 1, wUseCol - 1);
+						}
+					}
+				}
+				wStackElems.pop();
+				wStackElems.push(tStackElem(std::move(wElement)));
+				break;
+			}
 			// Excel D14#: same VectorRef slot as Cell, expand to the origin's spill or #REF!.
 			case tKind::SpillRef: {
 				if (wIndice < static_cast<tIndex>(m_VectorRef.size())) {
@@ -1651,7 +1838,7 @@ after_left_curly:
 			case tKind::DynamicRangeRight: {
                 tItem* wItem = Ref(wIndice);
                 wIndice++;
-				tStackElem wRight = wStackElems.top();
+				tStackElem wRight = std::move(wStackElems.top());
 				wStackElems.pop();
           
     
@@ -1669,7 +1856,7 @@ after_left_curly:
             case tKind::DynamicRangeLeft: {
                 tItem* wItem = Ref(wIndice);
                 wIndice++;
-				tStackElem wLeft = wStackElems.top();
+				tStackElem wLeft = std::move(wStackElems.top());
 				wStackElems.pop();
                 
                 // Get right cell
@@ -1685,9 +1872,9 @@ after_left_curly:
 			}         
 			// Dynamic range: both bounds from stack (e.g. Function1():Function2())
 			case tKind::DynamicRangeBoth: {
-                tStackElem wRight = wStackElems.top();
+                tStackElem wRight = std::move(wStackElems.top());
 				wStackElems.pop();
-                tStackElem wLeft = wStackElems.top();
+                tStackElem wLeft = std::move(wStackElems.top());
 				wStackElems.pop();
                 tCell* wCellLeft=wLeft.Cell();
                 tCell* wCellRight=wRight.Cell();
@@ -1708,9 +1895,10 @@ after_left_curly:
 				// Bind the current stack top (the just-evaluated value expression) to the carried name.
 				tString wLetName = wLetUpper(wItem.Value().String());
 				if (!wStackElems.empty() && !wLetScopes.empty()) {
-					tStackElem wBound = wStackElems.top();
+					// The bound value leaves the stack and goes to the scope: moved both times, never deep-copied.
+					tStackElem wBound = std::move(wStackElems.top());
 					wStackElems.pop();
-					wLetScopes.back()[wLetName] = wBound;
+					wLetScopes.back()[wLetName] = std::move(wBound);
 				}
 				break;
 			}
@@ -1766,13 +1954,13 @@ after_left_curly:
 				// [cond] IfCond [then] IfElse [else] IfEnd (the else-branch is a Bool FALSE when IF has 2 args).
 				tVariant wCond;
 				if (!wStackElems.empty()) {
-					wCond = wStackElems.top().Value();
+					wCond = wStackElems.top().TakeValue();
 					wStackElems.pop();
 				}
 				if (wCond.IsError()) {
 					// Propagate the error and skip BOTH branches.
 					tIndex wEnd = wSkipIfBranch(wFormulaIdx + 1, false);
-					wStackElems.push(tStackElem(wCond));
+					wStackElems.push(tStackElem(std::move(wCond)));
 					wFormulaIdx = wEnd; // loop ++ moves past IfEnd
 				} else if (wIfConditionTrue(wCond)) {
 					// Execute the then-branch normally; the IfElse case will skip the else-branch.
@@ -1837,9 +2025,9 @@ after_left_curly:
         // Spill an in-memory array result (SEQUENCE, SORT, ...) into the grid at this
         // cell's origin, mirroring the literal-array path (wFinalizeLiteralArray).
         // Returns the origin (top-left) value stored in this cell, or a #SPILL!/#VALUE! error.
-        auto wSpillArrayValue = [&](const tArrayValue& sArray) -> tVariant {
-            const tIndex wH = sArray.m_Rows;
-            const tIndex wW = sArray.m_Cols;
+        auto wSpillArrayValue = [&](const tVariantArray& sArray) -> tVariant {
+            const tIndex wH = sArray.Rows();
+            const tIndex wW = sArray.Cols();
             if (wH <= 0 || wW <= 0 || sArray.Count() <= 0) {
                 return tVariant(tClassError(tTypeError::t_value, ""));
             }
@@ -1896,7 +2084,7 @@ after_left_curly:
         if (sFormula==nullptr) {
             switch (wTopType) {
                 case tStackType::t_Range: {
-                    tStackElem wStackElem=wStackElems.top();
+                    const tStackElem& wStackElem=wStackElems.top();
                     tRange* wRange = wStackElem.Range();
 #ifdef debugcalculate
                     if (wRange != nullptr) {
@@ -1956,12 +2144,12 @@ after_left_curly:
                 }
                 case tStackType::t_Attribute:
                 case tStackType::t_Cell: {
-                    tStackElem wStackElem=wStackElems.top();
+                    const tStackElem& wStackElem=wStackElems.top();
                     m_Value = wStackElem.Value();
                     break;
                 }
                 case tStackType::t_Array: {
-                    tArrayValue* wArray = wStackElems.top().Array();
+                    tVariantArray* wArray = wStackElems.top().Array();
                     if (wArray != nullptr) {
                         m_Value = wSpillArrayValue(*wArray);
                     } else {
@@ -1970,7 +2158,8 @@ after_left_curly:
                     break;
                 }
                 case tStackType::t_Variant:
-                    m_Value=wStackElems.top().Value();
+                    // The elem is popped right after this switch: take its variant instead of copying it.
+                    m_Value=wStackElems.top().TakeValue();
                     break;
                 default: break;
             }
@@ -1986,7 +2175,7 @@ after_left_curly:
             tVariant wResult;
         	switch (wTopType) {
                 case tStackType::t_Range: {
-                    tStackElem wStackElem=wStackElems.top();
+                    const tStackElem& wStackElem=wStackElems.top();
                     tRange* wRange = wStackElem.Range();
                     if (wRange == nullptr) {
                         wResult.Clear();
@@ -2018,12 +2207,12 @@ after_left_curly:
                 }
                 case tStackType::t_Attribute:
                 case tStackType::t_Cell: {
-                    tStackElem wStackElem=wStackElems.top();
+                    const tStackElem& wStackElem=wStackElems.top();
                     wResult = wStackElem.Value();
                     break;
                 }
                 case tStackType::t_Array: {
-                    tArrayValue* wArray = wStackElems.top().Array();
+                    tVariantArray* wArray = wStackElems.top().Array();
                     if (wArray != nullptr) {
                         wResult = wSpillArrayValue(*wArray);
                     } else {
@@ -2032,7 +2221,8 @@ after_left_curly:
                     break;
                 }
                 case tStackType::t_Variant:
-                    wResult=wStackElems.top().Value();
+                    // The elem is popped right after this switch: take its variant instead of copying it.
+                    wResult=wStackElems.top().TakeValue();
                     break;
                 default : break;
             }
@@ -2136,6 +2326,9 @@ after_left_curly:
     }
 
     tVariant tCell::CalculableScalarFromVariant(const tVariant& sCalculable) {
+        if (sCalculable.IsArray() && (sCalculable.Array() != nullptr) && (sCalculable.Array()->Count() > 0)) {
+            return CalculableScalarFromVariant(sCalculable.Array()->At(0, 0));
+        }
         if (sCalculable.Type() != tVariantType::t_class) {
             return sCalculable;
         }

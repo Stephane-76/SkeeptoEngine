@@ -81,6 +81,8 @@ namespace SkSpreadSheet {
         SpillRef,
         // Excel exponentiation (^). Appended so persisted formula bytecode ("k") keeps its old values.
         Power,
+        /// Stored-array index A1[1] / A1.Items[2,1]. Extra = index count (1 or 2). Consumes 0 VectorRef slots.
+        ArrayIndex,
     };
      enum class tTypeData : tByte { t_ThisRow, t_Column, t_Headers, t_Totals, t_All };
      
@@ -295,9 +297,14 @@ namespace SkSpreadSheet {
         //! Pointeur of end col
         const tChar* m_endCol = nullptr;
         
-        /// @brief      Is Identifier Char
+        /// @brief      Is Identifier Char. Pure predicate: it does not consume input.
+        ///             Any non-ASCII byte counts as an identifier character.
         /// @param[in]  tChar
         tBool is_identifier_char(tChar c) noexcept;
+
+        /// @brief      Consume one identifier character: one ASCII byte, or a full 2-, 3- or 4-byte
+        ///             UTF-8 sequence. Stops at the terminator so a truncated sequence never reads past it.
+        void ConsumeIdentifierChar() noexcept;
        
          
         /// @brief      Return identifier or sheet example ABCDEF or Sheet1!

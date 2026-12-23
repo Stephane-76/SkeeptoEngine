@@ -226,10 +226,11 @@ namespace SkSpreadSheet {
 
 		// Array expression: SWITCH broadcasts element-wise (Excel dynamic-array behaviour), e.g.
 		// SWITCH({"a","b"}, "a", 1, "b", 2) -> {1,2}. Results/default may themselves be arrays, in
-		// which case the output is the broadcast of the expression and every operand (each dimension
-		// must be 1 or the common maximum). This powers league-table style SWITCH over a header row.
+		// which case the output is the broadcast of the expression and every operand (the larger size
+		// on each dimension; a size of 1 repeats, and a cell that one operand does not cover is #N/A).
+		// This powers league-table style SWITCH over a header row.
 		{
-			tArrayValue wExprArr;
+			tVariantArray wExprArr;
 			const bool wExprIsArray =
 				(wArgs[wN - 1].Type() == tStackType::t_Array ||
 				 wArgs[wN - 1].Type() == tStackType::t_Range) &&
@@ -239,8 +240,8 @@ namespace SkSpreadSheet {
 				const bool wArrHasDefault = (wArrAfterExpr % 2) == 1;
 				const int wArrPairs = wArrAfterExpr / 2;
 
-				std::vector<tArrayValue> wValues(static_cast<size_t>(wArrPairs));
-				std::vector<tArrayValue> wResults(static_cast<size_t>(wArrPairs));
+				std::vector<tVariantArray> wValues(static_cast<size_t>(wArrPairs));
+				std::vector<tVariantArray> wResults(static_cast<size_t>(wArrPairs));
 				for (int k = 0; k < wArrPairs; ++k) {
 					const int wSrcValue = 1 + 2 * k;
 					const int wSrcResult = 2 + 2 * k;
@@ -249,56 +250,55 @@ namespace SkSpreadSheet {
 						return(tStackElem(tVariant(tClassError(tTypeError::t_arg, "SWITCH: bad argument"))));
 					}
 				}
-				tArrayValue wDefaultArr;
+				tVariantArray wDefaultArr;
 				if (wArrHasDefault) {
 					if (!tFunction::StackElemToArray(wArgs[0], wDefaultArr)) {
 						return(tStackElem(tVariant(tClassError(tTypeError::t_arg, "SWITCH: bad default"))));
 					}
 				}
 
-				// Broadcast shape: max rows/cols across every operand.
-				tIndex wRows = wExprArr.m_Rows;
-				tIndex wCols = wExprArr.m_Cols;
-				auto wAccum = [&](const tArrayValue& sA) {
-					if (sA.m_Rows > wRows) wRows = sA.m_Rows;
-					if (sA.m_Cols > wCols) wCols = sA.m_Cols;
-				};
-				for (int k = 0; k < wArrPairs; ++k) { wAccum(wValues[k]); wAccum(wResults[k]); }
-				if (wArrHasDefault) wAccum(wDefaultArr);
-
-				auto wCompatible = [&](const tArrayValue& sA) -> bool {
-					return((sA.m_Rows == 1 || sA.m_Rows == wRows) &&
-						   (sA.m_Cols == 1 || sA.m_Cols == wCols));
-				};
-				bool wShapeOk = wCompatible(wExprArr) && (!wArrHasDefault || wCompatible(wDefaultArr));
+				// Broadcast shape: fold the expression and every operand into one result shape (the larger
+				// size on each dimension). Only an empty operand has no shape.
+				tIndex wRows = 1;
+				tIndex wCols = 1;
+				bool wShapeOk = wExprArr.BroadcastShape(wRows, wCols);
 				for (int k = 0; wShapeOk && k < wArrPairs; ++k) {
-					wShapeOk = wCompatible(wValues[k]) && wCompatible(wResults[k]);
+					wShapeOk = wValues[k].BroadcastShape(wRows, wCols) && wResults[k].BroadcastShape(wRows, wCols);
 				}
-				if (!wShapeOk || wRows <= 0 || wCols <= 0) {
-					return(tStackElem(tVariant(tClassError(tTypeError::t_value, "SWITCH: incompatible array shapes"))));
+				if (wShapeOk && wArrHasDefault) {
+					wShapeOk = wDefaultArr.BroadcastShape(wRows, wCols);
+				}
+				if (!wShapeOk) {
+					return(tStackElem(tVariant(tClassError(tTypeError::t_value, "SWITCH: empty array argument"))));
 				}
 
-				// Broadcasting index: collapse a size-1 dimension to index 0.
-				auto wAt = [](const tArrayValue& sA, tIndex sR, tIndex sC) -> tVariant {
-					return(sA.At(sA.m_Rows == 1 ? 0 : sR, sA.m_Cols == 1 ? 0 : sC));
-				};
-
-				tArrayValue* wOut = new tArrayValue(wRows, wCols);
+				tVariantArray* wOut = new tVariantArray(wRows, wCols);
 				for (tIndex r = 0; r < wRows; r++) {
 					for (tIndex c = 0; c < wCols; c++) {
-						tVariant wE = wAt(wExprArr, r, c);
+						// Shapes that cannot be broadcast: a result cell outside one of the operands is #N/A
+						// (Excel), whether or not that operand would have been selected for this cell.
+						bool wCovered = wExprArr.BroadcastCovers(r, c) &&
+							(!wArrHasDefault || wDefaultArr.BroadcastCovers(r, c));
+						for (int k = 0; wCovered && k < wArrPairs; ++k) {
+							wCovered = wValues[k].BroadcastCovers(r, c) && wResults[k].BroadcastCovers(r, c);
+						}
+						if (!wCovered) {
+							wOut->At(r, c) = tVariant(tClassError(tTypeError::t_na, ""));
+							continue;
+						}
+						tVariant wE = wExprArr.AtBroadcast(r, c);
 						if (wE.IsError()) { wOut->At(r, c) = wE; continue; }
 						bool wMatched = false;
 						for (int k = 0; k < wArrPairs; ++k) {
-							tVariant wV = wAt(wValues[k], r, c);
+							tVariant wV = wValues[k].AtBroadcast(r, c);
 							if (!wV.IsError() && wE == wV) {
-								wOut->At(r, c) = wAt(wResults[k], r, c);
+								wOut->At(r, c) = wResults[k].AtBroadcast(r, c);
 								wMatched = true;
 								break;
 							}
 						}
 						if (!wMatched) {
-							wOut->At(r, c) = wArrHasDefault ? wAt(wDefaultArr, r, c)
+							wOut->At(r, c) = wArrHasDefault ? wDefaultArr.AtBroadcast(r, c)
 														   : tVariant(tClassError(tTypeError::t_na, ""));
 						}
 					}
@@ -385,17 +385,17 @@ namespace SkSpreadSheet {
 
 		// Array index: CHOOSE({1,2,3}, col1, col2, col3) stitches the selected args (Excel pre-HSTACK).
 		// League-Table Part B Table B2: SORT(CHOOSE({1,2,...,9}, D14#, E14#, ...), {9,8,6,1}, {-1,-1,-1,1}).
-		tArrayValue wIndexArr;
+		tVariantArray wIndexArr;
 		const bool wIndexIsArray =
 			(wArgs[wN - 1].Type() == tStackType::t_Array ||
 			 wArgs[wN - 1].Type() == tStackType::t_Range) &&
 			tFunction::StackElemToArray(wArgs[wN - 1], wIndexArr) &&
 			wIndexArr.Count() > 1;
 		if (wIndexIsArray) {
-			std::vector<tArrayValue> wPicked;
+			std::vector<tVariantArray> wPicked;
 			wPicked.reserve(static_cast<size_t>(wIndexArr.Count()));
-			for (tIndex r = 0; r < wIndexArr.m_Rows; ++r) {
-				for (tIndex c = 0; c < wIndexArr.m_Cols; ++c) {
+			for (tIndex r = 0; r < wIndexArr.Rows(); ++r) {
+				for (tIndex c = 0; c < wIndexArr.Cols(); ++c) {
 					int wIndex = 0;
 					if (!wIndexToInt(wIndexArr.At(r, c), wIndex)) {
 						return(tStackElem(tVariant(tClassError(tTypeError::t_value, "CHOOSE: index must be numeric"))));
@@ -403,7 +403,7 @@ namespace SkSpreadSheet {
 					if (wIndex < 1 || wIndex > wNbValues) {
 						return(tStackElem(tVariant(tClassError(tTypeError::t_value, "CHOOSE: index out of range"))));
 					}
-					tArrayValue wArr;
+					tVariantArray wArr;
 					if (!tFunction::StackElemToArray(wArgs[wN - 1 - wIndex], wArr) || wArr.Count() <= 0) {
 						return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
 					}
@@ -412,17 +412,17 @@ namespace SkSpreadSheet {
 			}
 
 			tBool wAllScalar = true;
-			for (const tArrayValue& wA : wPicked) {
-				if (wA.m_Rows != 1 || wA.m_Cols != 1) {
+			for (const tVariantArray& wA : wPicked) {
+				if (wA.Rows() != 1 || wA.Cols() != 1) {
 					wAllScalar = false;
 					break;
 				}
 			}
 			if (wAllScalar) {
-				tArrayValue* wOut = new tArrayValue(wIndexArr.m_Rows, wIndexArr.m_Cols);
+				tVariantArray* wOut = new tVariantArray(wIndexArr.Rows(), wIndexArr.Cols());
 				tIndex wK = 0;
-				for (tIndex r = 0; r < wIndexArr.m_Rows; ++r) {
-					for (tIndex c = 0; c < wIndexArr.m_Cols; ++c) {
+				for (tIndex r = 0; r < wIndexArr.Rows(); ++r) {
+					for (tIndex c = 0; c < wIndexArr.Cols(); ++c) {
 						wOut->At(r, c) = wPicked[static_cast<size_t>(wK)].At(0, 0);
 						++wK;
 					}
@@ -430,8 +430,8 @@ namespace SkSpreadSheet {
 				return(tStackElem(wOut));
 			}
 
-			const tBool wHStack = (wIndexArr.m_Rows == 1);
-			const tBool wVStack = (wIndexArr.m_Cols == 1);
+			const tBool wHStack = (wIndexArr.Rows() == 1);
+			const tBool wVStack = (wIndexArr.Cols() == 1);
 			if (!wHStack && !wVStack) {
 				return(tStackElem(tVariant(tClassError(tTypeError::t_value, "CHOOSE: incompatible array index"))));
 			}
@@ -439,18 +439,18 @@ namespace SkSpreadSheet {
 			tIndex wOutRows = 0;
 			tIndex wOutCols = 0;
 			if (wHStack) {
-				for (const tArrayValue& wA : wPicked) {
-					if (wA.m_Rows > wOutRows) {
-						wOutRows = wA.m_Rows;
+				for (const tVariantArray& wA : wPicked) {
+					if (wA.Rows() > wOutRows) {
+						wOutRows = wA.Rows();
 					}
-					wOutCols += wA.m_Cols;
+					wOutCols += wA.Cols();
 				}
 			} else {
-				for (const tArrayValue& wA : wPicked) {
-					if (wA.m_Cols > wOutCols) {
-						wOutCols = wA.m_Cols;
+				for (const tVariantArray& wA : wPicked) {
+					if (wA.Cols() > wOutCols) {
+						wOutCols = wA.Cols();
 					}
-					wOutRows += wA.m_Rows;
+					wOutRows += wA.Rows();
 				}
 			}
 			if (wOutRows < 1 || wOutCols < 1) {
@@ -458,28 +458,28 @@ namespace SkSpreadSheet {
 			}
 
 			const tVariant wNa(tClassError(tTypeError::t_na, ""));
-			tArrayValue* wOut = new tArrayValue(wOutRows, wOutCols);
+			tVariantArray* wOut = new tVariantArray(wOutRows, wOutCols);
 			if (wHStack) {
 				tIndex wColOffset = 0;
-				for (const tArrayValue& wA : wPicked) {
+				for (const tVariantArray& wA : wPicked) {
 					for (tIndex r = 0; r < wOutRows; ++r) {
-						for (tIndex c = 0; c < wA.m_Cols; ++c) {
+						for (tIndex c = 0; c < wA.Cols(); ++c) {
 							wOut->At(r, wColOffset + c) =
-								(r < wA.m_Rows) ? wA.At(r, c) : wNa;
+								(r < wA.Rows()) ? wA.At(r, c) : wNa;
 						}
 					}
-					wColOffset += wA.m_Cols;
+					wColOffset += wA.Cols();
 				}
 			} else {
 				tIndex wRowOffset = 0;
-				for (const tArrayValue& wA : wPicked) {
-					for (tIndex r = 0; r < wA.m_Rows; ++r) {
+				for (const tVariantArray& wA : wPicked) {
+					for (tIndex r = 0; r < wA.Rows(); ++r) {
 						for (tIndex c = 0; c < wOutCols; ++c) {
 							wOut->At(wRowOffset + r, c) =
-								(c < wA.m_Cols) ? wA.At(r, c) : wNa;
+								(c < wA.Cols()) ? wA.At(r, c) : wNa;
 						}
 					}
-					wRowOffset += wA.m_Rows;
+					wRowOffset += wA.Rows();
 				}
 			}
 			return(tStackElem(wOut));

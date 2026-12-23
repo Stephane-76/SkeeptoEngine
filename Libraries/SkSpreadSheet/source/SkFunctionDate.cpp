@@ -792,10 +792,10 @@ static tInt ExcelWeekNumSystem1(tClassDate sDate, tInt sReturnType) {
                     }
                 }
             } else if (sHolArg.Type() == tStackType::t_Array) {
-                tArrayValue* wArray = sHolArg.Array();
+                tVariantArray* wArray = sHolArg.Array();
                 if (wArray != nullptr) {
-                    for (tIndex r = 0; r < wArray->m_Rows && wOk; ++r) {
-                        for (tIndex c = 0; c < wArray->m_Cols && wOk; ++c) {
+                    for (tIndex r = 0; r < wArray->Rows() && wOk; ++r) {
+                        for (tIndex c = 0; c < wArray->Cols() && wOk; ++c) {
                             wOk = NetworkDaysAddHoliday(wArray->At(r, c), oHolidays, &oError);
                         }
                     }

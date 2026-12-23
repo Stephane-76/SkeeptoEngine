@@ -173,6 +173,70 @@ void TestSkWorkBook::TestJsonRangeNamed() {
     CPPUNIT_ASSERT_MESSAGE("Test WorkBook Info" ,wJsonRangeNamed==wJsonAfter);
 }
 
+void TestSkWorkBook::TestSheetStorageReuse() {
+    // Sheet1 (created with the workbook) keeps the storage track alive, so the released slot can
+    // still be inspected after its sheet is deleted.
+    tWorkBook* wWorkBook = m_Api->ActiveWorkBook();
+    tSheet* wSheet = wWorkBook->AddSheet("Temp", "");
+    CPPUNIT_ASSERT(wSheet != nullptr);
+    tColRowCellRange* wStorage = wSheet->ColRowCellRange();
+    CPPUNIT_ASSERT(wStorage != nullptr);
+    CPPUNIT_ASSERT_MESSAGE("storage linked to its sheet", wStorage->Sheet() == wSheet);
+
+    CPPUNIT_ASSERT(wWorkBook->DeleteSheet("Temp", true));
+    CPPUNIT_ASSERT_MESSAGE("released storage keeps no sheet link", wStorage->Sheet() == nullptr);
+
+    // The next sheet takes the released slot and links it to itself.
+    tSheet* wNewSheet = wWorkBook->AddSheet("New", "");
+    CPPUNIT_ASSERT(wNewSheet != nullptr);
+    CPPUNIT_ASSERT_MESSAGE("released slot reused", wNewSheet->ColRowCellRange() == wStorage);
+    CPPUNIT_ASSERT_MESSAGE("reused storage linked to the new sheet", wStorage->Sheet() == wNewSheet);
+}
+
+void TestSkWorkBook::TestSheetStorageReuseClearsDependents() {
+    tWorkBook* wWorkBook = m_Api->ActiveWorkBook();
+    tSheet* wDefaultSheet = m_Api->ActiveSheet();
+    CPPUNIT_ASSERT(wDefaultSheet != nullptr);
+
+    // Control: a sheet that never went through clear() still unregisters dependents.
+    tCell* wControlB1 = m_Api->EnsureCell(1, 2, wDefaultSheet);
+    tCell* wControlA1 = m_Api->EnsureCell(1, 1, wDefaultSheet);
+    CPPUNIT_ASSERT(m_Api->CompilCell(wControlB1, "10"));
+    CPPUNIT_ASSERT(m_Api->CompilCell(wControlA1, "B1+1"));
+    CPPUNIT_ASSERT_MESSAGE("control B1 has a dependent", wControlB1->HasDependent());
+    CPPUNIT_ASSERT(wDefaultSheet->DeleteCell(1, 1));
+    CPPUNIT_ASSERT_MESSAGE("control B1 lost its dependent", !wControlB1->HasDependent());
+
+    tSheet* wSheet = wWorkBook->AddSheet("Temp", "");
+    CPPUNIT_ASSERT(wSheet != nullptr);
+    tColRowCellRange* wStorage = wSheet->ColRowCellRange();
+    CPPUNIT_ASSERT(wStorage != nullptr);
+
+    tCell* wTempB1 = m_Api->EnsureCell(1, 2, wSheet);
+    tCell* wTempA1 = m_Api->EnsureCell(1, 1, wSheet);
+    CPPUNIT_ASSERT(m_Api->CompilCell(wTempB1, "10"));
+    CPPUNIT_ASSERT(m_Api->CompilCell(wTempA1, "B1+1"));
+
+    CPPUNIT_ASSERT(wWorkBook->DeleteSheet("Temp", true));
+    CPPUNIT_ASSERT_MESSAGE("cleared storage is idle", !wStorage->ClearInProgress());
+
+    tSheet* wNewSheet = wWorkBook->AddSheet("New", "");
+    CPPUNIT_ASSERT(wNewSheet != nullptr);
+    CPPUNIT_ASSERT_MESSAGE("released slot reused", wNewSheet->ColRowCellRange() == wStorage);
+    CPPUNIT_ASSERT_MESSAGE("reused storage is live", !wStorage->ClearInProgress());
+
+    tCell* wNewB1 = m_Api->EnsureCell(1, 2, wNewSheet);
+    tCell* wNewA1 = m_Api->EnsureCell(1, 1, wNewSheet);
+    CPPUNIT_ASSERT(m_Api->CompilCell(wNewB1, "10"));
+    CPPUNIT_ASSERT(m_Api->CompilCell(wNewA1, "B1+1"));
+    CPPUNIT_ASSERT_MESSAGE("reused B1 has a dependent", wNewB1->HasDependent());
+
+    // DeleteCell goes through tCell::Clear(), which skips dependency cleanup while
+    // ClearInProgress() is true.
+    CPPUNIT_ASSERT(wNewSheet->DeleteCell(1, 1));
+    CPPUNIT_ASSERT_MESSAGE("reused B1 lost its dependent", !wNewB1->HasDependent());
+}
+
 void TestSkWorkBook::TestInfo() {
     const tString wPath="www.skeema.fr/infoExample";
     m_Api->AddWorkBook(wPath);

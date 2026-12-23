@@ -50,40 +50,11 @@ namespace SkSpreadSheet {
         class tFormulaNamed;
 
         //=====================================================================
-        //! In-memory dynamic-array value carried on the evaluation stack (Excel
-        //! spill result, e.g. SEQUENCE / SORT). Transient only: it lets functions
-        //! compose (SORT(SEQUENCE(...))) without materializing intermediate cells.
-        //! It is never stored in a cell nor serialized; the final result is spilled
-        //! to the grid by tCell::InternalCalculation.
-        //=====================================================================
-        struct tArrayValue {
-            //! Number of rows.
-            tIndex m_Rows;
-            //! Number of columns.
-            tIndex m_Cols;
-            //! Row-major storage (size == m_Rows * m_Cols).
-            std::vector<tVariant> m_Values;
-
-            tArrayValue() : m_Rows(0), m_Cols(0), m_Values() {}
-            tArrayValue(tIndex sRows, tIndex sCols)
-                : m_Rows(sRows), m_Cols(sCols),
-                  m_Values(static_cast<size_t>(sRows) * static_cast<size_t>(sCols)) {}
-
-            //! Total element count.
-            tIndex Count() const { return(m_Rows * m_Cols); }
-
-            //! Value at (row, col), read-only.
-            const tVariant& At(tIndex sRow, tIndex sCol) const {
-                return(m_Values[static_cast<size_t>(sRow) * static_cast<size_t>(m_Cols) + static_cast<size_t>(sCol)]);
-            }
-            //! Value at (row, col), mutable.
-            tVariant& At(tIndex sRow, tIndex sCol) {
-                return(m_Values[static_cast<size_t>(sRow) * static_cast<size_t>(m_Cols) + static_cast<size_t>(sCol)]);
-            }
-        };
-
-        //=====================================================================
         //! Elem fCalcul on stack
+        //! A t_Array elem carries an in-memory dynamic-array value (Excel spill result,
+        //! e.g. SEQUENCE / SORT) as a tVariantArray. It is transient: it lets functions
+        //! compose (SORT(SEQUENCE(...))) without materializing intermediate cells, and the
+        //! final result is spilled to the grid by tCell::InternalCalculation.
         class tStackElem : public tClass {
             private:
                 //! Type of argument (Variant or range).
@@ -93,13 +64,21 @@ namespace SkSpreadSheet {
                     tCell*        m_Cell;
                     tRange*       m_Range;
                     tVariant*     m_Variant;
-                    tArrayValue*  m_Array;
+                    tVariantArray* m_Array;
                     tFormulaNamed* m_Lambda;
                 };
                 //! Closure environment for a first-class LAMBDA value (t_Lambda only): outer names captured at the
                 //! point the lambda value is created (LET vars / enclosing lambda parameters), keyed uppercased.
                 //! Owned (deep-copied on copy, freed on destruction); nullptr for every non-closure elem.
                 std::map<tString, tStackElem>* m_CapturedScope = nullptr;
+
+                /// @brief		Frees the owned payload (variant, array, closure scope) and leaves the elem empty (t_None).
+                void Release() noexcept;
+
+                /// @brief		Takes the payload of sOther without copying it; sOther is left empty (t_None).
+                ///				This elem must not own anything when it is called.
+                /// @param[in]  sOther tStackElem&
+                void TakeFrom(tStackElem& sOther) noexcept;
            public:
                 /// @brief		Constructor
                 tStackElem();
@@ -107,6 +86,10 @@ namespace SkSpreadSheet {
                 /// @brief		Constructor SkArg with variant.
                 /// @param[in]  sVariant tVariant (passed by const reference to avoid copy)
                 tStackElem(const tVariant& sVariant);
+
+                /// @brief		Constructor with a temporary variant: its payload is taken, not cloned.
+                /// @param[in]  sVariant tVariant&&
+                tStackElem(tVariant&& sVariant);
     
                 /// @brief		Constructor SkArg with range.
                 /// @param[in]  sRange tRange*
@@ -117,8 +100,8 @@ namespace SkSpreadSheet {
                 tStackElem(tCell* sCell);
 
                 /// @brief		Constructor with an in-memory array value (takes ownership; deep-copied on copy).
-                /// @param[in]  sArray tArrayValue*
-                tStackElem(tArrayValue* sArray);
+                /// @param[in]  sArray tVariantArray*
+                tStackElem(tVariantArray* sArray);
 
                 /// @brief		Constructor with a first-class LAMBDA value (non-owning reference).
                 /// @param[in]  sLambda tFormulaNamed*
@@ -132,6 +115,11 @@ namespace SkSpreadSheet {
                 /// @brief		Copy constructor.
                 /// @param[in]  sOther const tStackElem&
                 tStackElem(const tStackElem& sOther);
+
+                /// @brief		Move constructor: takes the variant / array / closure scope instead of deep-copying
+                ///				it; the source is left empty (t_None). Used by every push of a temporary elem.
+                /// @param[in]  sOther tStackElem&&
+                tStackElem(tStackElem&& sOther) noexcept;
     
                 /// @brief		Destructor.
                 ~tStackElem();
@@ -140,6 +128,12 @@ namespace SkSpreadSheet {
                 /// @param[in]  sOther const tStackElem&
                 /// @return		tStackElem&
                 tStackElem& operator=(const tStackElem& sOther);
+
+                /// @brief		Move assignment: releases the current payload and takes the one of the source,
+                ///				which is left empty (t_None).
+                /// @param[in]  sOther tStackElem&&
+                /// @return		tStackElem&
+                tStackElem& operator=(tStackElem&& sOther) noexcept;
     
                 /// @brief		Placement new operator.
                 /// @param[in]  sSize size_t
@@ -149,12 +143,13 @@ namespace SkSpreadSheet {
                     return sPtr;
                 }
     
-                /// @brief		Standard new operator.
+                /// @brief		Standard new operator: forbidden. A stack elem owns heap payloads (variant, array,
+                ///				closure scope) and lives in a local variable or in a std container (which builds it
+                ///				in its own storage). It must never be allocated in the circular temporary memory
+                ///				(tApplication::AllocTemporary), whose slots are reused without any destructor call.
                 /// @param[in]  sSize size_t
                 /// @return		void*
-                void* operator new(size_t sSize) {
-                    return(tApplication::Instance()->AllocTemporary(sSize));
-                }
+                void* operator new(size_t sSize) = delete;
     
                 /// @brief		Delete operator.
                 /// @param[in]  sPtr void*
@@ -177,8 +172,14 @@ namespace SkSpreadSheet {
                 tCell* Cell() const;
 
                 /// @brief		Return the in-memory array value (nullptr unless type is t_Array).
-                /// @return		tArrayValue*
-                tArrayValue* Array() const;
+                /// @return		tVariantArray*
+                tVariantArray* Array() const;
+
+                /// @brief		Return the array stored in the value this elem refers to (cell, attribute,
+                ///				single-cell range or variant), without copying it. Same test as
+                ///				Value().IsArray(), minus the deep copy of the whole array.
+                /// @return		const tVariantArray* (nullptr when that value is not an array, and for t_Array)
+                const tVariantArray* StoredArray() const;
 
                 /// @brief		Return the referenced LAMBDA (nullptr unless type is t_Lambda).
                 /// @return		tFormulaNamed*
@@ -189,8 +190,14 @@ namespace SkSpreadSheet {
                 const std::map<tString, tStackElem>* CapturedScope() const;
        
                 ///@brief rerturn value of StackElem
-                ///@return tVariant;
-                const tVariant Value() const;
+                ///@return tVariant (not const: a const result could only be copied, never moved, by the caller)
+                tVariant Value() const;
+
+                ///@brief Value() for an elem that is about to be dropped (popped): same result, but the variant
+                ///       owned by a t_Variant elem is handed over instead of deep-copied. The elem keeps its type
+                ///       and is left with a null variant; the other types are only read, as in Value().
+                ///@return tVariant
+                tVariant TakeValue();
 #ifdef _DEBUGSK
                 /// @brief		Return debug.
                 /// @return		tString

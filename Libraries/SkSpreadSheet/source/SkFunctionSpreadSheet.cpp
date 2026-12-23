@@ -300,10 +300,10 @@ namespace SkSpreadSheet {
 
     // Approximate match in a single-row or single-column vector (sorted ascending):
     // largest key <= search. Returns 0-based index, or npos if none.
-    static tIndex FindApproxInLookupVector(const tArrayValue& sLookup,
+    static tIndex FindApproxInLookupVector(const tVariantArray& sLookup,
                                            const tVariant& sSearch,
                                            tBool sLookupIsCol) {
-        const tIndex wLen = sLookupIsCol ? sLookup.m_Rows : sLookup.m_Cols;
+        const tIndex wLen = sLookupIsCol ? sLookup.Rows() : sLookup.Cols();
         tIndex wBest = static_cast<tIndex>(-1);
         for (tIndex i = 0; i < wLen; ++i) {
             const tVariant& wKey = sLookupIsCol ? sLookup.At(i, 0) : sLookup.At(0, i);
@@ -321,11 +321,11 @@ namespace SkSpreadSheet {
 
     // Exact match in a single-row or single-column lookup array.
     // search_mode 1 = first-to-last, -1 = last-to-first. Returns 0-based index or npos.
-    static tIndex FindExactInLookupVector(const tArrayValue& sLookup,
+    static tIndex FindExactInLookupVector(const tVariantArray& sLookup,
                                           const tVariant& sSearch,
                                           tBool sLookupIsCol,
                                           tInt sSearchMode) {
-        const tIndex wLen = sLookupIsCol ? sLookup.m_Rows : sLookup.m_Cols;
+        const tIndex wLen = sLookupIsCol ? sLookup.Rows() : sLookup.Cols();
         if (sSearchMode == 1) {
             for (tIndex i = 0; i < wLen; ++i) {
                 const tVariant& wKey = sLookupIsCol ? sLookup.At(i, 0) : sLookup.At(0, i);
@@ -652,7 +652,13 @@ namespace SkSpreadSheet {
                     return false;
                 }
             }
-            
+
+            // The text is consumed: trailing '*' wildcards match an empty run ("X*" matches "X").
+            // An escaped star (~*) is not skipped here, because the position then points at the '~'.
+            while (wPatternPos < wPatternLen && sPattern[wPatternPos] == '*') {
+                wPatternPos++;
+            }
+
             // If we've reached the end of both text and pattern, it's a match
             return (wTextPos >= wTextLen && wPatternPos >= wPatternLen);
         }
@@ -810,107 +816,53 @@ namespace SkSpreadSheet {
     };
 
     //=========================================================================
-    //! A single *IF(S) criterion argument, materialized so it can be either a scalar or an
-    //! array (Excel dynamic-array behaviour). When the criterion is an in-memory array — e.g.
-    //! COUNTIFS(range, TEAM, ...) where TEAM = UNIQUE(...) is a spilled column — the result of
-    //! the whole function spills to the array's shape (one aggregate per criterion element).
-    struct tCriterionArg {
-        tBool m_IsArray = false;
-        tIndex m_Rows = 1;
-        tIndex m_Cols = 1;
-        std::vector<tVariant> m_Values; // row-major; size == m_Rows * m_Cols (>= 1)
-
-        //! Broadcasting access: a size-1 dimension is reused for every output index.
-        tVariant At(tIndex sRow, tIndex sCol) const {
-            const tIndex wR = (m_Rows == 1) ? 0 : sRow;
-            const tIndex wC = (m_Cols == 1) ? 0 : sCol;
-            return m_Values[static_cast<size_t>(wR) * static_cast<size_t>(m_Cols) +
-                            static_cast<size_t>(wC)];
-        }
-    };
-
-    //! Materialize a criterion stack element. Scalars (Variant/Cell/single-cell Range) stay 1x1;
-    //! an in-memory array (t_Array) or a bounded multi-cell range (D14# spill, D14:D33) becomes
-    //! an array criterion so COUNTIFS/SUMIFS spill one aggregate per element (League-Table Part B).
-    //! Open-ended whole rows/columns stay a single implicit-intersection value (not a million-row spill).
-    static tBool ReadCriterionArg(tStackElem* sArg, tCriterionArg& oOut, tString& oError) {
+    //! Materialize one *IF(S) criterion argument as a tVariantArray: 1x1 for a scalar criterion
+    //! (Variant / Cell / single-cell Range), the array shape otherwise. An in-memory array
+    //! (t_Array, e.g. UNIQUE(...)) or a bounded multi-cell range (D14# spill, D14:D33) with more
+    //! than one element makes COUNTIFS/SUMIFS spill one aggregate per element (League-Table Part B).
+    //! Open-ended whole rows/columns stay a single value (not a million-row spill).
+    static tBool ReadCriterionArg(tStackElem* sArg, tVariantArray& sOut, tString& sError) {
+        auto wSetScalar = [&sOut](const tVariant& sValue) {
+            sOut = tVariantArray(1, 1);
+            sOut.Set(0, 0, sValue);
+        };
         switch (sArg->Type()) {
             case tStackType::t_Variant:
-                oOut.m_Values.push_back(sArg->Variant());
+                wSetScalar(sArg->Variant());
                 return true;
             case tStackType::t_Cell: {
                 tCell* wCell = sArg->Cell();
-                if (wCell == nullptr) { oError = "Invalid criteria cell"; return false; }
-                oOut.m_Values.push_back(wCell->Value());
+                if (wCell == nullptr) { sError = "Invalid criteria cell"; return false; }
+                wSetScalar(wCell->Value());
                 return true;
             }
             case tStackType::t_Array: {
-                tArrayValue* wArr = sArg->Array();
-                if (wArr == nullptr || wArr->Count() <= 0) { oError = "Invalid criteria array"; return false; }
-                oOut.m_Rows = wArr->m_Rows;
-                oOut.m_Cols = wArr->m_Cols;
-                oOut.m_IsArray = (wArr->Count() > 1);
-                oOut.m_Values.reserve(static_cast<size_t>(wArr->Count()));
-                for (tIndex r = 0; r < wArr->m_Rows; ++r) {
-                    for (tIndex c = 0; c < wArr->m_Cols; ++c) {
-                        oOut.m_Values.push_back(wArr->At(r, c));
-                    }
-                }
+                tVariantArray* wArr = sArg->Array();
+                if (wArr == nullptr || wArr->Count() <= 0) { sError = "Invalid criteria array"; return false; }
+                sOut = *wArr;
                 return true;
             }
             case tStackType::t_Range: {
                 tRange* wR = sArg->Range();
-                if (wR == nullptr) { oError = "Invalid criteria range"; return false; }
+                if (wR == nullptr) { sError = "Invalid criteria range"; return false; }
                 const tBool wOpenEnded =
                     wR->BottomIndex() >= Cst_MaxRow || wR->RightIndex() >= Cst_MaxCol;
                 if (wR->IsCell() || wOpenEnded) {
                     tCell* wCell = wR->EnsureCell();
-                    if (wCell == nullptr) { oError = "Invalid criteria range"; return false; }
-                    oOut.m_Values.push_back(wCell->CalculableValue());
+                    if (wCell == nullptr) { sError = "Invalid criteria range"; return false; }
+                    wSetScalar(wCell->CalculableValue());
                     return true;
                 }
-                tArrayValue wArr;
-                if (!tFunction::StackElemToArray(*sArg, wArr) || wArr.Count() <= 0) {
-                    oError = "Invalid criteria range";
+                if (!tFunction::StackElemToArray(*sArg, sOut) || sOut.Count() <= 0) {
+                    sError = "Invalid criteria range";
                     return false;
-                }
-                if (wArr.Count() == 1) {
-                    oOut.m_Values.push_back(wArr.At(0, 0));
-                    return true;
-                }
-                oOut.m_Rows = wArr.m_Rows;
-                oOut.m_Cols = wArr.m_Cols;
-                oOut.m_IsArray = true;
-                oOut.m_Values.reserve(static_cast<size_t>(wArr.Count()));
-                for (tIndex r = 0; r < wArr.m_Rows; ++r) {
-                    for (tIndex c = 0; c < wArr.m_Cols; ++c) {
-                        oOut.m_Values.push_back(wArr.At(r, c));
-                    }
                 }
                 return true;
             }
             default:
-                oError = "Criteria must be a value";
+                sError = "Criteria must be a value";
                 return false;
         }
-    }
-
-    //! Common broadcast shape across every criterion (each dimension must be 1 or the max).
-    static tBool BroadcastCriteriaShape(const std::vector<tCriterionArg>& sArgs,
-                                        tIndex& oRows, tIndex& oCols) {
-        oRows = 1;
-        oCols = 1;
-        for (const tCriterionArg& wA : sArgs) {
-            if (wA.m_Rows > oRows) oRows = wA.m_Rows;
-            if (wA.m_Cols > oCols) oCols = wA.m_Cols;
-        }
-        for (const tCriterionArg& wA : sArgs) {
-            if (!((wA.m_Rows == 1 || wA.m_Rows == oRows) &&
-                  (wA.m_Cols == 1 || wA.m_Cols == oCols))) {
-                return false;
-            }
-        }
-        return true;
     }
 
     //=========================================================================
@@ -1230,6 +1182,27 @@ namespace SkSpreadSheet {
             return(tStackElem(tVariant(tClassError(tTypeError::t_ref, ""))));
         }
 
+        // Stored tVariant array (cell / attribute / variant). INDEX into the heap array, 1-based.
+        {
+            tStackElem& wArgArray = (wArgs.size() == 2) ? wArgs[1] : wArgs[2];
+            // Read the array in place: Value() would deep-copy it to return a single element.
+            const tVariantArray* wStored = wArgArray.StoredArray();
+            if (wStored != nullptr) {
+                tIndex wUseRow = wRow;
+                tIndex wUseCol = wCol;
+                // Excel INDEX(array, n) on a single-row array treats n as the column.
+                if ((wArgs.size() == 2) && (wStored->Rows() == 1) && (wStored->Cols() > 1)) {
+                    wUseCol = wRow;
+                    wUseRow = 1;
+                }
+                if ((wUseRow < 1) || (wUseCol < 1) ||
+                    (wUseRow > wStored->Rows()) || (wUseCol > wStored->Cols())) {
+                    return(tStackElem(tVariant(tClassError(tTypeError::t_ref, ""))));
+                }
+                return(tStackElem(wStored->At(wUseRow - 1, wUseCol - 1)));
+            }
+        }
+
         return(tStackElem(wValue));
     }   
 
@@ -1400,28 +1373,28 @@ namespace SkSpreadSheet {
             return(tStackElem(wSearch));
         }
 
-        tArrayValue wLookup;
+        tVariantArray wLookup;
         if (!StackElemToArray(wArgs[1], wLookup) || wLookup.Count() <= 0) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
         }
-        const tBool wLookupIsCol = (wLookup.m_Cols == 1);
-        const tBool wLookupIsRow = (wLookup.m_Rows == 1);
+        const tBool wLookupIsCol = (wLookup.Cols() == 1);
+        const tBool wLookupIsRow = (wLookup.Rows() == 1);
         if (!wLookupIsCol && !wLookupIsRow) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, "LOOKUP: lookup_vector must be 1D"))));
         }
 
-        tArrayValue wResult = wLookup;
+        tVariantArray wResult = wLookup;
         if (wArgs.size() == 3) {
             if (!StackElemToArray(wArgs[2], wResult) || wResult.Count() <= 0) {
                 return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
             }
-            const tBool wResultIsCol = (wResult.m_Cols == 1);
-            const tBool wResultIsRow = (wResult.m_Rows == 1);
+            const tBool wResultIsCol = (wResult.Cols() == 1);
+            const tBool wResultIsRow = (wResult.Rows() == 1);
             if (!wResultIsCol && !wResultIsRow) {
                 return(tStackElem(tVariant(tClassError(tTypeError::t_value, "LOOKUP: result_vector must be 1D"))));
             }
-            const tIndex wLookupLen = wLookupIsCol ? wLookup.m_Rows : wLookup.m_Cols;
-            const tIndex wResultLen = wResultIsCol ? wResult.m_Rows : wResult.m_Cols;
+            const tIndex wLookupLen = wLookupIsCol ? wLookup.Rows() : wLookup.Cols();
+            const tIndex wResultLen = wResultIsCol ? wResult.Rows() : wResult.Cols();
             if (wLookupLen != wResultLen) {
                 return(tStackElem(tVariant(tClassError(tTypeError::t_value, "LOOKUP: vectors must be the same size"))));
             }
@@ -1432,7 +1405,7 @@ namespace SkSpreadSheet {
             return(tStackElem(tVariant(tClassError(tTypeError::t_na, ""))));
         }
 
-        const tBool wResultIsCol = (wResult.m_Cols == 1);
+        const tBool wResultIsCol = (wResult.Cols() == 1);
         const tVariant& wOut = wResultIsCol ? wResult.At(wFound, 0) : wResult.At(0, wFound);
         return(tStackElem(wOut));
     }
@@ -1577,8 +1550,8 @@ namespace SkSpreadSheet {
             return(tStackElem(wSearch));
         }
 
-        tArrayValue wLookup;
-        tArrayValue wReturn;
+        tVariantArray wLookup;
+        tVariantArray wReturn;
         if (!tFunction::StackElemToArray(wArgs[1], wLookup) || wLookup.Count() <= 0) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
         }
@@ -1616,19 +1589,19 @@ namespace SkSpreadSheet {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, "XLOOKUP: only search_mode 1 or -1 is supported"))));
         }
 
-        const tBool wLookupIsCol = (wLookup.m_Cols == 1);
-        const tBool wLookupIsRow = (wLookup.m_Rows == 1);
+        const tBool wLookupIsCol = (wLookup.Cols() == 1);
+        const tBool wLookupIsRow = (wLookup.Rows() == 1);
         if (!wLookupIsCol && !wLookupIsRow) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, "XLOOKUP: lookup_array must be a single row or column"))));
         }
 
-        const tIndex wLen = wLookupIsCol ? wLookup.m_Rows : wLookup.m_Cols;
+        const tIndex wLen = wLookupIsCol ? wLookup.Rows() : wLookup.Cols();
         if (wLookupIsCol) {
-            if (wReturn.m_Rows != wLen) {
+            if (wReturn.Rows() != wLen) {
                 return(tStackElem(tVariant(tClassError(tTypeError::t_value, "XLOOKUP: return_array row count must match lookup_array"))));
             }
         } else {
-            if (wReturn.m_Cols != wLen) {
+            if (wReturn.Cols() != wLen) {
                 return(tStackElem(tVariant(tClassError(tTypeError::t_value, "XLOOKUP: return_array column count must match lookup_array"))));
             }
         }
@@ -1644,22 +1617,22 @@ namespace SkSpreadSheet {
 
         if (wLookupIsCol) {
             // Matching row -> return that row (scalar if single column).
-            if (wReturn.m_Cols == 1) {
+            if (wReturn.Cols() == 1) {
                 return(tStackElem(wReturn.At(wFound, 0)));
             }
-            tArrayValue* wOut = new tArrayValue(1, wReturn.m_Cols);
-            for (tIndex c = 0; c < wReturn.m_Cols; ++c) {
+            tVariantArray* wOut = new tVariantArray(1, wReturn.Cols());
+            for (tIndex c = 0; c < wReturn.Cols(); ++c) {
                 wOut->At(0, c) = wReturn.At(wFound, c);
             }
             return(tStackElem(wOut));
         }
 
         // Matching column -> return that column (scalar if single row).
-        if (wReturn.m_Rows == 1) {
+        if (wReturn.Rows() == 1) {
             return(tStackElem(wReturn.At(0, wFound)));
         }
-        tArrayValue* wOut = new tArrayValue(wReturn.m_Rows, 1);
-        for (tIndex r = 0; r < wReturn.m_Rows; ++r) {
+        tVariantArray* wOut = new tVariantArray(wReturn.Rows(), 1);
+        for (tIndex r = 0; r < wReturn.Rows(); ++r) {
             wOut->At(r, 0) = wReturn.At(r, wFound);
         }
         return(tStackElem(wOut));
@@ -1685,7 +1658,7 @@ namespace SkSpreadSheet {
             return(tStackElem(wSearch));
         }
 
-        tArrayValue wLookup;
+        tVariantArray wLookup;
         if (!tFunction::StackElemToArray(wArgs[1], wLookup) || wLookup.Count() <= 0) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, ""))));
         }
@@ -1711,8 +1684,8 @@ namespace SkSpreadSheet {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, "XMATCH: only search_mode 1 or -1 is supported"))));
         }
 
-        const tBool wLookupIsCol = (wLookup.m_Cols == 1);
-        const tBool wLookupIsRow = (wLookup.m_Rows == 1);
+        const tBool wLookupIsCol = (wLookup.Cols() == 1);
+        const tBool wLookupIsRow = (wLookup.Rows() == 1);
         if (!wLookupIsCol && !wLookupIsRow) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_value, "XMATCH: lookup_array must be a single row or column"))));
         }
@@ -2187,6 +2160,11 @@ namespace SkSpreadSheet {
             }
             case tStackType::t_Attribute:
             case tStackType::t_Cell: {
+                // Read the shape in place: Value() would deep-copy the whole array.
+                const tVariantArray* wStored = wArg->StoredArray();
+                if (wStored != nullptr) {
+                    return(tStackElem(tVariant(wStored->Rows())));
+                }
                 return(tStackElem(tVariant(1)));
             }
             default: {
@@ -2218,6 +2196,11 @@ namespace SkSpreadSheet {
             }
             case tStackType::t_Attribute:
             case tStackType::t_Cell: {
+                // Read the shape in place: Value() would deep-copy the whole array.
+                const tVariantArray* wStored = wArg->StoredArray();
+                if (wStored != nullptr) {
+                    return(tStackElem(tVariant(wStored->Cols())));
+                }
                   return(tStackElem(tVariant(1)));
             }
             default: {
@@ -2821,7 +2804,7 @@ namespace SkSpreadSheet {
         }
 
         tRange* wRange = nullptr;
-        tCriterionArg wCrit;
+        tVariantArray wCrit;
         tRange* wSumRange = nullptr;
 
         if (wArgs.size() == 2) {
@@ -2905,21 +2888,21 @@ namespace SkSpreadSheet {
             return wResult;
         };
 
-        if (!wCrit.m_IsArray) {
+        if (wCrit.Count() <= 1) {
             return(tStackElem(wComputeOne(0, 0)));
         }
 
         // Unique-list array formulas (Excel loan template K/L):
         // SUMIF(Table[Year], J16:Jn, Table[Amount]) → one exact sum per year.
-        const tIndex wSumCritN = wCrit.m_Rows * wCrit.m_Cols;
+        const tIndex wSumCritN = wCrit.Count();
         const tIndex wSumRangeH = wRange->IterateBottom() - wRange->TopIndex() + 1;
         const tIndex wSumRangeW = wRange->IterateRight() - wRange->LeftIndex() + 1;
         const tIndex wSumRangeN = (wSumRangeH > 0 && wSumRangeW > 0) ? (wSumRangeH * wSumRangeW) : 0;
         if (wSumCritN > 1 && wSumRangeN > 0) {
             tBool wAllNumEq = true;
             tBool wAllExactText = true;
-            for (tIndex r = 0; r < wCrit.m_Rows; ++r) {
-                for (tIndex c = 0; c < wCrit.m_Cols; ++c) {
+            for (tIndex r = 0; r < wCrit.Rows(); ++r) {
+                for (tIndex c = 0; c < wCrit.Cols(); ++c) {
                     tVariant wTmp = wCrit.At(r, c);
                     tCriteriaParser wParser(wTmp);
                     const tBool wNumEq = !wParser.m_Negate &&
@@ -2990,9 +2973,9 @@ namespace SkSpreadSheet {
                     }
                 }
                 if (wOk) {
-                    tArrayValue* wFast = new tArrayValue(wCrit.m_Rows, wCrit.m_Cols);
-                    for (tIndex r = 0; r < wCrit.m_Rows; ++r) {
-                        for (tIndex c = 0; c < wCrit.m_Cols; ++c) {
+                    tVariantArray* wFast = new tVariantArray(wCrit.Rows(), wCrit.Cols());
+                    for (tIndex r = 0; r < wCrit.Rows(); ++r) {
+                        for (tIndex c = 0; c < wCrit.Cols(); ++c) {
                             tVariant wTmp = wCrit.At(r, c);
                             tCriteriaParser wParser(wTmp);
                             tVariant wSum = 0;
@@ -3018,9 +3001,9 @@ namespace SkSpreadSheet {
             }
         }
 
-        tArrayValue* wOut = new tArrayValue(wCrit.m_Rows, wCrit.m_Cols);
-        for (tIndex r = 0; r < wCrit.m_Rows; ++r) {
-            for (tIndex c = 0; c < wCrit.m_Cols; ++c) {
+        tVariantArray* wOut = new tVariantArray(wCrit.Rows(), wCrit.Cols());
+        for (tIndex r = 0; r < wCrit.Rows(); ++r) {
+            for (tIndex c = 0; c < wCrit.Cols(); ++c) {
                 wOut->At(r, c) = wComputeOne(r, c);
             }
         }
@@ -3057,7 +3040,7 @@ namespace SkSpreadSheet {
         tRange* wRange = wArgRange->Range();
 
         // Extract criteria; an array criterion (t_Array) makes COUNTIF spill one count per element.
-        tCriterionArg wCrit;
+        tVariantArray wCrit;
         tString wErr;
         if (!ReadCriterionArg(wArgCriteria, wCrit, wErr)) {
             return(tStackElem(tVariant(tClassError(tTypeError::t_arg, wErr))));
@@ -3082,22 +3065,22 @@ namespace SkSpreadSheet {
             return tVariant(wCount);
         };
 
-        if (!wCrit.m_IsArray) {
+        if (wCrit.Count() <= 1) {
             return(tStackElem(wComputeOne(0, 0)));
         }
 
         // Unique-list array formulas (Excel loan template column J):
         // COUNTIF($J$16:Jn, Table[Year]) → one exact count per year.
         // Nested scans are O(criteria × range); a frequency map is O(range + criteria).
-        const tIndex wCritN = wCrit.m_Rows * wCrit.m_Cols;
+        const tIndex wCritN = wCrit.Count();
         const tIndex wRangeH = wRange->IterateBottom() - wRange->TopIndex() + 1;
         const tIndex wRangeW = wRange->IterateRight() - wRange->LeftIndex() + 1;
         const tIndex wRangeN = (wRangeH > 0 && wRangeW > 0) ? (wRangeH * wRangeW) : 0;
         if (wCritN > 1 && wRangeN > 0) {
             tBool wAllNumEq = true;
             tBool wAllExactText = true;
-            for (tIndex r = 0; r < wCrit.m_Rows; ++r) {
-                for (tIndex c = 0; c < wCrit.m_Cols; ++c) {
+            for (tIndex r = 0; r < wCrit.Rows(); ++r) {
+                for (tIndex c = 0; c < wCrit.Cols(); ++c) {
                     tVariant wTmp = wCrit.At(r, c);
                     tCriteriaParser wParser(wTmp);
                     const tBool wNumEq = !wParser.m_Negate &&
@@ -3136,9 +3119,9 @@ namespace SkSpreadSheet {
                         }
                     }
                 }
-                tArrayValue* wFast = new tArrayValue(wCrit.m_Rows, wCrit.m_Cols);
-                for (tIndex r = 0; r < wCrit.m_Rows; ++r) {
-                    for (tIndex c = 0; c < wCrit.m_Cols; ++c) {
+                tVariantArray* wFast = new tVariantArray(wCrit.Rows(), wCrit.Cols());
+                for (tIndex r = 0; r < wCrit.Rows(); ++r) {
+                    for (tIndex c = 0; c < wCrit.Cols(); ++c) {
                         tVariant wTmp = wCrit.At(r, c);
                         tCriteriaParser wParser(wTmp);
                         tInt wCount = 0;
@@ -3163,9 +3146,9 @@ namespace SkSpreadSheet {
             }
         }
 
-        tArrayValue* wOut = new tArrayValue(wCrit.m_Rows, wCrit.m_Cols);
-        for (tIndex r = 0; r < wCrit.m_Rows; ++r) {
-            for (tIndex c = 0; c < wCrit.m_Cols; ++c) {
+        tVariantArray* wOut = new tVariantArray(wCrit.Rows(), wCrit.Cols());
+        for (tIndex r = 0; r < wCrit.Rows(); ++r) {
+            for (tIndex c = 0; c < wCrit.Cols(); ++c) {
                 wOut->At(r, c) = wComputeOne(r, c);
             }
         }
@@ -3195,7 +3178,7 @@ namespace SkSpreadSheet {
             return(tStackElem(tVariant(tClassError(tTypeError::t_arg, "IFS aggregate: first argument must be the value range"))));
         }
 
-        struct tCriteriaPair { tRange* range; tCriterionArg criteria; };
+        struct tCriteriaPair { tRange* range; tVariantArray criteria; };
         vector<tCriteriaPair> wPairs;
         wPairs.reserve((wArgs.size()-1)/2);
 
@@ -3212,7 +3195,7 @@ namespace SkSpreadSheet {
             }
 
             tRange* wRange = wArgRange->Range();
-            tCriterionArg wCrit;
+            tVariantArray wCrit;
             tString wErr;
             if (!ReadCriterionArg(wArgCriteria, wCrit, wErr)) {
                 return(tStackElem(tVariant(tClassError(tTypeError::t_arg, wErr))));
@@ -3239,12 +3222,13 @@ namespace SkSpreadSheet {
             }
         }
 
-        std::vector<tCriterionArg> wCritArgs;
-        wCritArgs.reserve(wPairs.size());
-        for (auto &p : wPairs) wCritArgs.push_back(p.criteria);
         tIndex wOutRows = 1, wOutCols = 1;
-        if (!BroadcastCriteriaShape(wCritArgs, wOutRows, wOutCols)) {
-            return(tStackElem(tVariant(tClassError(tTypeError::t_value, "IFS aggregate: incompatible array criteria shapes"))));
+        tBool wShapeOk = true;
+        for (auto &p : wPairs) {
+            if (!p.criteria.BroadcastShape(wOutRows, wOutCols)) { wShapeOk = false; break; }
+        }
+        if (!wShapeOk) {
+            return(tStackElem(tVariant(tClassError(tTypeError::t_value, "IFS aggregate: empty array criteria"))));
         }
 
         const tIndex h = wDriverRange->IterateBottom() - wDriverRange->TopIndex();
@@ -3252,10 +3236,16 @@ namespace SkSpreadSheet {
         const tAggIfsKind wKind = m_Kind;
 
         auto wComputeOne = [&](tIndex sOr, tIndex sOc) -> tVariant {
+            // Criteria shapes that cannot be broadcast: an output cell outside one of the criteria is #N/A (Excel).
+            for (auto &p : wPairs) {
+                if (!p.criteria.BroadcastCovers(sOr, sOc)) {
+                    return tVariant(tClassError(tTypeError::t_na, ""));
+                }
+            }
             vector<tCriteriaParser> wParsers;
             wParsers.reserve(wPairs.size());
             for (auto &p : wPairs) {
-                tVariant tmp = p.criteria.At(sOr, sOc);
+                tVariant tmp = p.criteria.AtBroadcast(sOr, sOc);
                 wParsers.emplace_back(tmp);
             }
             tVariant wResult = 0;
@@ -3302,7 +3292,7 @@ namespace SkSpreadSheet {
         if (wOutRows == 1 && wOutCols == 1) {
             return tStackElem(wComputeOne(0, 0));
         }
-        tArrayValue* wOut = new tArrayValue(wOutRows, wOutCols);
+        tVariantArray* wOut = new tVariantArray(wOutRows, wOutCols);
         for (tIndex r = 0; r < wOutRows; ++r) {
             for (tIndex c = 0; c < wOutCols; ++c) {
                 wOut->At(r, c) = wComputeOne(r, c);
@@ -3329,7 +3319,7 @@ namespace SkSpreadSheet {
         // Collect criteria pairs in reverse order (from end to start)
         // After PopArgs, pairs are reversed: wArgs[i]=criteria, wArgs[i+1]=criteria_range
         // We need to reverse them back to (criteria_range, criteria) order
-        struct tCriteriaPair { tRange* range; tCriterionArg criteria; };
+        struct tCriteriaPair { tRange* range; tVariantArray criteria; };
         vector<tCriteriaPair> wPairs;
         wPairs.reserve(wArgs.size()/2);
 
@@ -3348,7 +3338,7 @@ namespace SkSpreadSheet {
             }
 
             tRange* wRange = wArgRange->Range();
-            tCriterionArg wCrit;
+            tVariantArray wCrit;
             tString wErr;
             if (!ReadCriterionArg(wArgCriteria, wCrit, wErr)) {
                 return(tStackElem(tVariant(tClassError(tTypeError::t_arg, wErr))));
@@ -3376,12 +3366,13 @@ namespace SkSpreadSheet {
         }
 
         // Output shape from any array criteria (scalars stay 1x1 -> single result).
-        std::vector<tCriterionArg> wCritArgs;
-        wCritArgs.reserve(wPairs.size());
-        for (auto &p : wPairs) wCritArgs.push_back(p.criteria);
         tIndex wOutRows = 1, wOutCols = 1;
-        if (!BroadcastCriteriaShape(wCritArgs, wOutRows, wOutCols)) {
-            return(tStackElem(tVariant(tClassError(tTypeError::t_value, "COUNTIFS: incompatible array criteria shapes"))));
+        tBool wShapeOk = true;
+        for (auto &p : wPairs) {
+            if (!p.criteria.BroadcastShape(wOutRows, wOutCols)) { wShapeOk = false; break; }
+        }
+        if (!wShapeOk) {
+            return(tStackElem(tVariant(tClassError(tTypeError::t_value, "COUNTIFS: empty array criteria"))));
         }
 
         const tIndex h = wDriverRange->IterateBottom() - wDriverRange->TopIndex();
@@ -3389,10 +3380,16 @@ namespace SkSpreadSheet {
 
         // One aggregate for the criteria selected at output cell (sOr,sOc).
         auto wComputeOne = [&](tIndex sOr, tIndex sOc) -> tVariant {
+            // Criteria shapes that cannot be broadcast: an output cell outside one of the criteria is #N/A (Excel).
+            for (auto &p : wPairs) {
+                if (!p.criteria.BroadcastCovers(sOr, sOc)) {
+                    return tVariant(tClassError(tTypeError::t_na, ""));
+                }
+            }
             vector<tCriteriaParser> wParsers;
             wParsers.reserve(wPairs.size());
             for (auto &p : wPairs) {
-                tVariant tmp = p.criteria.At(sOr, sOc);
+                tVariant tmp = p.criteria.AtBroadcast(sOr, sOc);
                 wParsers.emplace_back(tmp);
             }
             tInt wCount = 0;
@@ -3418,7 +3415,7 @@ namespace SkSpreadSheet {
         if (wOutRows == 1 && wOutCols == 1) {
             return tStackElem(wComputeOne(0, 0));
         }
-        tArrayValue* wOut = new tArrayValue(wOutRows, wOutCols);
+        tVariantArray* wOut = new tVariantArray(wOutRows, wOutCols);
         for (tIndex r = 0; r < wOutRows; ++r) {
             for (tIndex c = 0; c < wOutCols; ++c) {
                 wOut->At(r, c) = wComputeOne(r, c);

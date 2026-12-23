@@ -201,6 +201,20 @@ namespace SkSpreadSheet {
                     wVectorLexerToken.push_back(new tLexerToken(wLexerToken));
                     break;
                 }
+                case tKind::LabelSquare: {
+                    // Flush A1, then rebase cell refs inside [B1] / [2,1] (tables keep column names).
+                    if (!AppendRebasedRefStack(wVectorLexerToken, wNewFormula, sRebasePlan)) {
+                        return(false);
+                    }
+                    tUndoRedoRebaseFormula wInner(m_ColRowCellRangeRef, 0, 0, wTokenLex);
+                    if (!wInner.Rebase(sRebasePlan)) {
+                        return(false);
+                    }
+                    wNewFormula += "[";
+                    wNewFormula += wInner.Formula();
+                    wNewFormula += "]";
+                    break;
+                }
                 default: {
                     // Flush pending refs, then append the non-ref token (e.g. "=", "+", ")").
                     if (!AppendRebasedRefStack(wVectorLexerToken, wNewFormula, sRebasePlan)) {
@@ -407,6 +421,22 @@ namespace SkSpreadSheet {
                     wVectorLexerToken.push_back(new tLexerToken(wLexerToken));
                     break;
                 }
+                case tKind::LabelSquare: {
+                    if (!wVectorLexerToken.empty()) {
+                        if (RefStackTouchesMoveRect(wVectorLexerToken,
+                                                    sMoveSheetAllocator,
+                                                    sRemapRect)) {
+                            wVectorLexerToken.clear();
+                            return(true);
+                        }
+                    }
+                    wVectorLexerToken.clear();
+                    tUndoRedoRebaseFormula wInner(m_ColRowCellRangeRef, 0, 0, wLexerToken.Lexeme());
+                    if (wInner.ReferencesMoveRect(sMoveSheetAllocator, sRemapRect)) {
+                        return(true);
+                    }
+                    break;
+                }
                 default: {
                     if (!wVectorLexerToken.empty()) {
                         if (RefStackTouchesMoveRect(wVectorLexerToken,
@@ -470,6 +500,26 @@ namespace SkSpreadSheet {
                 case tKind::Colon:
                 case tKind::Cell: {
                     wVectorLexerToken.push_back(new tLexerToken(wLexerToken));
+                    break;
+                }
+                case tKind::LabelSquare: {
+                    if (!wVectorLexerToken.empty()) {
+                        if (!AppendRemappedRefStack(wVectorLexerToken,
+                                                    wNewFormula,
+                                                    sMoveSheetAllocator,
+                                                    sRemapRect,
+                                                    sDeltaRow,
+                                                    sDeltaCol)) {
+                            return(false);
+                        }
+                    }
+                    tUndoRedoRebaseFormula wInner(m_ColRowCellRangeRef, 0, 0, wTokenLex);
+                    if (!wInner.RemapForMove(sMoveSheetAllocator, sRemapRect, sDeltaRow, sDeltaCol)) {
+                        return(false);
+                    }
+                    wNewFormula += "[";
+                    wNewFormula += wInner.Formula();
+                    wNewFormula += "]";
                     break;
                 }
                 default: {
