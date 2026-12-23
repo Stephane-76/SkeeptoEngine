@@ -5,8 +5,6 @@
 #include "../include/SkWorkBook.hpp"
 #include "../include/SkSpreadSheet.hpp"
 
-#include <string>
-
 #define _debugclasscontainer
 
 namespace SkSpreadSheet {
@@ -23,7 +21,6 @@ namespace SkSpreadSheet {
         m_MapName.clear();
         m_MapRef.clear();
         m_MapCellJson.clear();
-        m_NextIndex.clear();
     }
 
 	void tCellClassContainer::Set(tColRowCellRange* sColRowCellRange) {
@@ -31,24 +28,22 @@ namespace SkSpreadSheet {
 	}
 
     tString tCellClassContainer::GetNextName(tString sName) {
-        tString wName = sName;
-        if (m_MapName.find(sName) != m_MapName.end()) {
-            // Keep the alphabetic stem, then resume from the last suffix used
-            // for that stem. Scanning from 1 for every cell is quadratic.
-            tString wBase = sName;
-            while (!wBase.empty() && wBase.back() >= '0' && wBase.back() <= '9') {
-                wBase.pop_back();
-            }
-            tSize wIndex = 1;
-            const auto wFound = m_NextIndex.find(wBase);
-            if (wFound != m_NextIndex.end() && wFound->second > 1) {
-                wIndex = wFound->second;
-            }
+        tMapName::iterator wIteratorName;
+        tString wName=sName;
+        wIteratorName = m_MapName.find(sName);
+        if (wIteratorName != m_MapName.end()) {
+            // A colliding ref keeps its current spelling and appends the next free index.
+            // SkCellButton -> SkCellButton1, SkCellButton2 -> SkCellButton21.
+            // Always scan from 1 so undo, redo, and paste reuse a freed suffix.
+            tSize wIndex=1;
+            tString wKey=sName;
             do {
-                wName = wBase + std::to_string(static_cast<unsigned long>(wIndex));
-                wIndex++;
-            } while (m_MapName.find(wName) != m_MapName.end());
-            m_NextIndex[wBase] = wIndex;
+                tStringStream wStream;
+                wStream << sName << wIndex++;
+                wIteratorName = m_MapName.find(wStream.str());
+                wKey=wStream.str();
+            } while (wIteratorName != m_MapName.end());
+            wName=wKey;
         }
 #ifdef debugclasscontainer
         cout << "tCellClassContainer::GetNextName(" << sName <<")->" << wName << endl;
