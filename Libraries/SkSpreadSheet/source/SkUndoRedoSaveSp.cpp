@@ -2574,6 +2574,15 @@ void tSaveSelect::PushSavedFormulaDependentsCalculate() {
     }
     
     void tSaveSelectColRow::Clear() {
+        // Delete/insert save owns an extra CSS ref per saved row/column
+        // (IncCellFormat). Undo restore transfers that ref and zeros Css.
+        // Collaboration GetMessage applies Do then destroys the undo object,
+        // so Clear must release any remaining saved refs.
+        if (m_ColRowCellRange != nullptr) {
+            if (tSheet* wSheet = m_ColRowCellRange->Sheet()) {
+                DeleteCellFormat(wSheet);
+            }
+        }
         tSaveSelect::Clear();
         for(tSaveColRow* wSaveColRow : m_VectorSaveColRow) {
             delete(wSaveColRow);

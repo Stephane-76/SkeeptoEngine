@@ -1119,20 +1119,27 @@ void TestSkRangeData::TestTableFormula() {
     }
     //cout << endl << m_Api->Cell("D2")->FormulaStr() << endl;
     
+    // Keep #Totals and SUM outside E1:F3: SALARIES is inserted there later and
+    // ApplyRangeData sorts the table rows.
     wFormula11="='EMPLOYEES'[[#Totals];[Age]]";
-    wCompilResult1 = m_Api->UndoCellValue("E2", wFormula11);
+    wCompilResult1 = m_Api->UndoCellValue("G3", wFormula11);
     if (!wCompilResult1) {
         cout << m_Api->ErrorWithDetail() << endl;
     }
+    CPPUNIT_ASSERT_MESSAGE("TestTableFormula: #Totals formula should compile", wCompilResult1 == true);
+    CPPUNIT_ASSERT_MESSAGE("TestTableFormula: #Totals FormulaStr keeps Age",
+                           m_Api->Cell("G3")->FormulaStr().find("Age") != tString::npos);
+    CPPUNIT_ASSERT_MESSAGE("TestTableFormula: #Totals FormulaStr has no #REF!",
+                           m_Api->Cell("G3")->FormulaStr().find("#REF!") == tString::npos);
 /*
-    tCell* wCellE2=m_Api->Cell("E2");
-    cout << wCellE2->Formula()->FormulaKey() << endl;
-    cout << wCellE2->FormulaStr() << endl;
+    tCell* wCellG3=m_Api->Cell("G3");
+    cout << wCellG3->Formula()->FormulaKey() << endl;
+    cout << wCellG3->FormulaStr() << endl;
 */
     wFormula12="=SUM(A1:C1)";
     
     
-    wCompilResult1 = m_Api->UndoCellValue("E3", wFormula12);
+    wCompilResult1 = m_Api->UndoCellValue("G4", wFormula12);
     if (!wCompilResult1) {
         cout << m_Api->ErrorWithDetail() << endl;
     }
@@ -1234,6 +1241,12 @@ void TestSkRangeData::TestTableFormula() {
                            m_Api->Cell("A14")->FormulaStr() == wFormula14.substr(1));
     CPPUNIT_ASSERT_MESSAGE("TestTableFormula: After read A14 compiles",
                            m_Api->Cell("A14")->Formula() != nullptr);
+    CPPUNIT_ASSERT_MESSAGE("TestTableFormula: After read G3 #Totals compiles",
+                           m_Api->Cell("G3")->Formula() != nullptr);
+    CPPUNIT_ASSERT_MESSAGE("TestTableFormula: After read G3 FormulaStr keeps Age",
+                           m_Api->Cell("G3")->FormulaStr().find("Age") != tString::npos);
+    CPPUNIT_ASSERT_MESSAGE("TestTableFormula: After read G3 FormulaStr has no #REF!",
+                           m_Api->Cell("G3")->FormulaStr().find("#REF!") == tString::npos);
 
     tApplication::Instance()->Locale("fr");
 }

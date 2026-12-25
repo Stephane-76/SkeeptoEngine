@@ -1055,7 +1055,7 @@ static void yy_destructor(
     case 40: /* COLON */
     case 41: /* LET */
 {
- token_destructor((yypminor->yy0)); 
+ (void)wInterface; token_destructor((yypminor->yy0)); 
 }
       break;
 /********* End destructor definitions *****************************************/

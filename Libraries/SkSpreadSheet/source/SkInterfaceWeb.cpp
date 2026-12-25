@@ -591,11 +591,14 @@ namespace SkSpreadSheet {
         tBool wOk=true;
         tBool wRecalcAfterUndo = false;
         tString wActiveSheetSave;
-        if (Client()) {
+        // Clients and the collaboration server each own a workbook copy.
+        // JSON undo payloads bind dependents through ActiveWorkBook during
+        // ReadJson, so the server must activate its workbook before deserialize.
+        if (Client() || Server()) {
             wOk = SetActiveWorkBook();
         }
 #ifdef TestMultiUser
-        if (Client() && wOk) {
+        if ((Client() || Server()) && wOk) {
             if (tWorkBook* wViewBook = WorkBook(m_WorkBookUri)) {
                 if (tSheet* wViewSheet = wViewBook->ActiveSheet()) {
                     wActiveSheetSave = wViewSheet->Name();
@@ -823,7 +826,50 @@ namespace SkSpreadSheet {
         return(m_UndoRedoContainer->GetRedoVector());
     }
     void  tInterfaceWeb::CheckFormat() {
-         tCheckFormat::Instance()->CheckFormat();
+        tSpreadSheetContainer* wContainer = tSpreadSheetContainer::Instance();
+        tFormatApi* wFormatApi = wContainer->FormatApi();
+        if (wFormatApi == nullptr) {
+            return;
+        }
+        wFormatApi->ResetCheck();
+        tVectorWorkBookClass wVectorWorkBookClass;
+        wContainer->WorkBooksList(wVectorWorkBookClass);
+        for (auto wWorkBook : wVectorWorkBookClass) {
+            if (wWorkBook != nullptr) {
+                wWorkBook->CheckFormat();
+            }
+        }
+        // Client undo lives on this interface, not on tApplication. Solo tests
+        // never register with tCheckFormat, so count this stack unless a
+        // registered multi-user entry already covers the same interface.
+        tBool wSelfCounted = false;
+        for (auto wUser : tCheckFormat::Instance()->Users()) {
+            if (wUser == nullptr) {
+                continue;
+            }
+            tInterfaceWeb* wInterfaceWeb = wUser->Interface();
+            if (wInterfaceWeb == nullptr) {
+                continue;
+            }
+            if (wInterfaceWeb == this) {
+                wSelfCounted = true;
+            }
+            for (auto wUndo : wInterfaceWeb->GetUndoVector()) {
+                wContainer->CheckFormatUndo(wUndo);
+            }
+            for (auto wRedo : wInterfaceWeb->GetRedoVector()) {
+                wContainer->CheckFormatUndo(wRedo);
+            }
+        }
+        if (!wSelfCounted) {
+            for (auto wUndo : GetUndoVector()) {
+                wContainer->CheckFormatUndo(wUndo);
+            }
+            for (auto wRedo : GetRedoVector()) {
+                wContainer->CheckFormatUndo(wRedo);
+            }
+        }
+        wFormatApi->Check();
     }
 #endif
 

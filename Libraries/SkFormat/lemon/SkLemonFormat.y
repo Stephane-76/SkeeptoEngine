@@ -33,13 +33,14 @@ tBool wGlobalInCss = false;
 
 using namespace SkRoot;
   void token_destructor(tToken sToken) {
+    (void)sToken;
   }
 }
 } // end of namespace
 
 %token_type {tToken}
 %default_type {tToken}
-%token_destructor { token_destructor($$); }
+%token_destructor { (void)wInterface; token_destructor($$); }
 
 %extra_argument { tLemonFormatInterface *wInterface }
 

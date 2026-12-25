@@ -1,5 +1,6 @@
 # Skeepto Engine
 
+[![Version](https://img.shields.io/badge/version-1.0.1-blue.svg)](https://github.com/Stephane-76/Skeeptoengine/releases/tag/v1.0.1)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![C++](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white)](https://isocpp.org/)
 [![CMake](https://img.shields.io/badge/build-CMake-064F8C?logo=cmake&logoColor=white)](https://cmake.org/)
@@ -135,6 +136,43 @@ before dependents of the spilled range run. Financial solvers (`RATE`,
 scheduler.
 
 The graph lives in `Libraries/SkSpreadSheet/source/SkCalculationPath.cpp`.
+
+## Memory layout, and why the core stays in C++
+
+Calculation speed is only half of the response time. The other half is how
+cells, formulas, and ranges sit in memory.
+
+| Choice | What it buys |
+| --- | --- |
+| **Slab allocator** (`tAllocator`) | Cells, rows, columns, and ranges live in fixed tracks. Allocation is a slot index, with reuse after delete. |
+| **4-byte refs** (`tAllocatorRef`) | A cell stores row/col/sheet handles as 32-bit indexes. A 64-bit pointer on every cell would add tens of megabytes on a million-row sheet. |
+| **16-byte `tVariant`** | Type tag plus payload stay in one compact value. Numbers, dates, errors, and strings share the same cell slot. |
+| **Interned formulas** | Identical formulas share one bytecode object. Pressure sheets with millions of `A2=A1+1` cells do not store millions of formula trees. |
+| **Sparse grid** | Empty rows and columns cost nothing. Insert and delete shift indexes on `tColRow`; cells keep their allocator refs. |
+
+`SkPressureSp` is the volume check: Pressure 3 builds **11,534,336** formula
+cells on 1,048,576 rows, then recalculates the dirty graph. That run is the
+reference for fill time, calculate time, and allocator size.
+
+A spreadsheet graph is mostly sequential. `B2` waits on `B1`, `A2` waits on
+`A1`. Kahn’s queue already runs every ready cell; extra threads help only
+when a level of the graph holds many independent cells. Long `+1` chains
+and column `SUM`s stay on one core because the next cell needs the previous
+value.
+
+[sk33p](https://github.com/profullstack/sk33p) already shows the useful split:
+a **Rust** terminal UI on this **C++20** core. Rust is a strong host language
+for the chrome, the agent, and the CLI. The calculation core keeps the layout
+above.
+
+Rewriting that core in idiomatic Rust (`Vec`, `HashMap`, `Rc`, cloned
+strings) would rebuild the same workbook with heavier cells and slower
+lookups. Matching the current response times would mean porting the slab
+allocator, the 4-byte refs, the 16-byte variant, and the Kahn path — the
+same design, in another language. Rust’s borrow checker would also push a
+shared mutable workbook toward locks, which serializes the recalc that is
+already dependency-bound. The C++ core keeps the tuned layout; Rust stays
+free to wrap it.
 
 ## Layout
 

@@ -7,7 +7,7 @@ using namespace SkFormat;
 using namespace SkSpreadSheet;
 #ifndef __EMSCRIPTEN__
 int main() {
-	std::cout << "SkReactSpreadSheet version 1.0" << endl;
+	std::cout << "SkReactSpreadSheet version 1.0.1" << endl;
 	tUISpreadSheet* wUISpreadSheet = new tUISpreadSheet();
     wUISpreadSheet->IsUndoActif(true);
     tBool wOk;

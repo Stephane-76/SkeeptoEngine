@@ -220,6 +220,10 @@ namespace SkSpreadSheet {
         //! @brief AddUser
         //! @param[in] sUser tUser*
         void AddUser(tTestUser* sUser);
+
+        //! @brief Registered multi-user interfaces whose undo stacks own format refs.
+        //! @return tVectorUser
+        const tVectorUser& Users() const;
         
         //! @brief Instance
         //! @return tCheckFormat*

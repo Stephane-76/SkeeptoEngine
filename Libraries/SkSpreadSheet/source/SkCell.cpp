@@ -531,6 +531,181 @@ namespace SkSpreadSheet {
 		return true;
 	}
 
+	// Fast path for short scalar formulas (cell refs, numeric constants, + - * / comparisons).
+	// Returns false when the bytecode or a live value needs the full interpreter.
+	static tBool TryFastScalarCalculation(tCell* sCell, tFormula* sFormula, tVariant& sOut) {
+		if ((sCell == nullptr) || (sFormula == nullptr)) {
+			return false;
+		}
+		tVectorItemFormula* wVectorItemFormula = sFormula->VectorItemFormula();
+		if (wVectorItemFormula == nullptr) {
+			return false;
+		}
+		const tIndex wFormulaSize = static_cast<tIndex>(wVectorItemFormula->size());
+		if ((wFormulaSize <= 0) || (wFormulaSize > 32)) {
+			return false;
+		}
+
+		auto wIsFastKind = [](tKind sKind) -> tBool {
+			switch (sKind) {
+				case tKind::Cell:
+				case tKind::Attribute:
+				case tKind::Range:
+				case tKind::Integer:
+				case tKind::Float:
+				case tKind::Bool:
+				case tKind::Plus:
+				case tKind::Minus:
+				case tKind::Times:
+				case tKind::Divide:
+				case tKind::Power:
+				case tKind::UnaryMinus:
+				case tKind::Equal:
+				case tKind::NotEqual:
+				case tKind::GreaterThan:
+				case tKind::GreaterThanOrEqual:
+				case tKind::LessThan:
+				case tKind::LessThanOrEqual:
+					return true;
+				default:
+					return false;
+			}
+		};
+		for (tIndex wScan = 0; wScan < wFormulaSize; ++wScan) {
+			if (!wIsFastKind((*wVectorItemFormula)[wScan].Kind())) {
+				return false;
+			}
+		}
+
+		auto wScalarOk = [](const tVariant& sValue) -> tBool {
+			return (!sValue.IsClass()) && (!sValue.IsArray());
+		};
+
+		// Grow only the slots actually pushed: a 32-wide tVariant array would construct
+		// 32 tClass objects on every simple formula and erase the gain.
+		tVectorVariant wStack;
+		wStack.reserve(8);
+		tIndex wIndice = 0;
+		for (tIndex wFormulaIdx = 0; wFormulaIdx < wFormulaSize; ++wFormulaIdx) {
+			const tItemFormula& wItem = (*wVectorItemFormula)[wFormulaIdx];
+			const tKind wKind = wItem.Kind();
+			switch (wKind) {
+			case tKind::Integer:
+			case tKind::Float:
+			case tKind::Bool: {
+				wStack.push_back(wItem.Value());
+				break;
+			}
+			case tKind::Cell:
+			case tKind::Attribute: {
+				tItem* wRef = sCell->Ref(wIndice);
+				wIndice++;
+				if (wRef == nullptr) {
+					wStack.push_back(tVariant(tClassError(tTypeError::t_ref, "")));
+					break;
+				}
+				tCell* wRefCell = wRef->Cell();
+				if (wRefCell == nullptr) {
+					wStack.push_back(tVariant(tClassError(tTypeError::t_ref, "")));
+					break;
+				}
+				// Named-formula late bind stays on the full interpreter.
+				if (FormulaNamedOutputForCell(wRefCell) != nullptr) {
+					return false;
+				}
+				const tVariant& wValue = wRefCell->CalculableValue();
+				if (!wScalarOk(wValue)) {
+					return false;
+				}
+				wStack.push_back(wValue);
+				break;
+			}
+			case tKind::Range: {
+				tItem* wRef = sCell->Ref(wIndice);
+				wIndice++;
+				if (wRef == nullptr) {
+					wStack.push_back(tVariant(tClassError(tTypeError::t_ref, "")));
+					break;
+				}
+				tRange* wRange = wRef->Range();
+				if ((wRange == nullptr) || (!wRange->IsCell())) {
+					return false;
+				}
+				tCell* wRefCell = wRange->Cell();
+				if (wRefCell == nullptr) {
+					wStack.push_back(tVariant(tClassError(tTypeError::t_ref, "")));
+					break;
+				}
+				if (FormulaNamedOutputForCell(wRefCell) != nullptr) {
+					return false;
+				}
+				const tVariant& wValue = wRefCell->CalculableValue();
+				if (!wScalarOk(wValue)) {
+					return false;
+				}
+				wStack.push_back(wValue);
+				break;
+			}
+			case tKind::UnaryMinus: {
+				if (wStack.empty()) {
+					return false;
+				}
+				if (!wScalarOk(wStack.back())) {
+					return false;
+				}
+				wStack.back() = wStack.back() * -1;
+				break;
+			}
+			case tKind::Plus:
+			case tKind::Minus:
+			case tKind::Times:
+			case tKind::Divide:
+			case tKind::Power:
+			case tKind::Equal:
+			case tKind::NotEqual:
+			case tKind::GreaterThan:
+			case tKind::GreaterThanOrEqual:
+			case tKind::LessThan:
+			case tKind::LessThanOrEqual: {
+				if (wStack.size() < 2) {
+					return false;
+				}
+				tVariant wRight = std::move(wStack.back());
+				wStack.pop_back();
+				tVariant wLeft = std::move(wStack.back());
+				wStack.pop_back();
+				if ((!wScalarOk(wLeft)) || (!wScalarOk(wRight))) {
+					return false;
+				}
+				tVariant wValue;
+				switch (wKind) {
+					case tKind::Plus: wValue = wLeft + wRight; break;
+					case tKind::Minus: wValue = wLeft - wRight; break;
+					case tKind::Times: wValue = wLeft * wRight; break;
+					case tKind::Divide: wValue = wLeft / wRight; break;
+					case tKind::Power: wValue = VariantPower(wLeft, wRight); break;
+					case tKind::Equal: wValue = (wLeft == wRight); break;
+					case tKind::NotEqual: wValue = !(wLeft == wRight); break;
+					case tKind::GreaterThan: wValue = (wLeft > wRight); break;
+					case tKind::GreaterThanOrEqual: wValue = (wLeft >= wRight); break;
+					case tKind::LessThan: wValue = (wLeft < wRight); break;
+					case tKind::LessThanOrEqual: wValue = (wLeft <= wRight); break;
+					default: break;
+				}
+				wStack.push_back(std::move(wValue));
+				break;
+			}
+			default:
+				return false;
+			}
+		}
+		if (wStack.size() != 1) {
+			return false;
+		}
+		sOut = std::move(wStack[0]);
+		return true;
+	}
+
 
 	const tVariant tCell::InternalCalculation(tFormula* sFormula,
 	                                          const std::map<tString, tStackElem>* sInjectedScope) {
@@ -559,6 +734,30 @@ namespace SkSpreadSheet {
         }
 		// if not formula return
 		if (wFormula == nullptr) return(wVariantWork);
+
+#if !defined(debugcalculate) && !defined(debugcalculateorder)
+		// Short scalar formulas skip LET / array / matrix setup of the full interpreter.
+		if ((sFormula == nullptr) && (sInjectedScope == nullptr) && (!IsMatOrigin())) {
+			tVariant wFastValue;
+			if (TryFastScalarCalculation(this, wFormula, wFastValue)) {
+				m_Value = std::move(wFastValue);
+				if (m_Value.Type() == tVariantType::t_double) {
+					tDouble wDouble = m_Value.Double();
+					if (std::isnan(wDouble) || std::isinf(wDouble)) {
+						m_Value.SetError(tClassError(tTypeError::t_value, ""));
+					}
+				}
+				if (m_Value.Type() == tVariantType::t_class) {
+					tCellClassAttribute* wCellClass = dynamic_cast<tCellClassAttribute*>(m_Value.Class());
+					if (wCellClass != nullptr) wCellClass->Rooted(this);
+				}
+				if (tSpreadSheetContainer::IsOnCellChange()) {
+					tSpreadSheetContainer::OnCellChange(this, m_Value);
+				}
+				return(m_Value);
+			}
+		}
+#endif
 
 #ifdef debugcalculateorder
         cout << StrRef() << ":" << FormulaStr() << "=";
@@ -3170,6 +3369,11 @@ after_left_curly:
                 if (!wFormat.empty()) {
                     const tFormatRef wCss = wFormatApi->ApplyCellFormat(wFormat);
                     if (wCss != 0) {
+                        // JSON paste/load replaces the live ref. Collaboration GetMessage
+                        // skips PassCss, so the previous owner must be released here.
+                        if (m_Css != 0) {
+                            wWorkBook->DeleteCellFormat(m_Css);
+                        }
                         m_Css = wCss;
                     }
                 }

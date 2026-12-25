@@ -50,8 +50,10 @@ namespace SkRoot {
 		}
 
 		/// @brief Destroy the live T in this slot.
+		///        Call T::~T() explicitly: the slot always holds exactly T, even when
+		///        T has virtual methods and a non-virtual destructor.
 		void Destroy() {
-			Ptr()->~T();
+			Ptr()->T::~T();
 		}
 	};
 

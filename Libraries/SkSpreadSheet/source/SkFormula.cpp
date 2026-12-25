@@ -677,6 +677,21 @@ namespace SkSpreadSheet {
 #ifdef debugformuladata
             cout << "TableStr FindRangeDataCovered miss row=" << wRow << " col=" << wCol << endl;
 #endif
+            // #Totals points at BottomIndex()+1, which stays outside the stored
+            // header+data rect. FindRangeDataCovered only extends coverage when
+            // HasTotals() is set; FormulaStr still has to resolve the column name
+            // for a compiled Table[[#Totals],[Col]] reference.
+            if ((wSheetTable != nullptr) && (wRow > 1) && (wCol >= 1)) {
+                tString wPrevName;
+                tRange* wPrevRange = nullptr;
+                tie(wPrevName, wPrevRange) = wSheetTable->ColRowCellRange()->FindRangeDataCovered(
+                    static_cast<tInt>(wRow - 1), static_cast<tInt>(wCol));
+                if ((wPrevRange != nullptr) && (wRow == wPrevRange->BottomIndex() + 1)) {
+                    wTableName = wPrevName;
+                    wSearchRange = wPrevRange;
+                    wRangeData = wWorkBook->RangeData(wTableName);
+                }
+            }
         }
         // Find for all
         if ((wSearchRange == nullptr || wRangeData == nullptr) && sExplicitTableName != nullptr && !sExplicitTableName->empty()) {

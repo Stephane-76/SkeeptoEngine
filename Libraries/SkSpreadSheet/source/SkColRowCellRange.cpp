@@ -227,6 +227,7 @@ static tBool FindCellTextMatches(const tString& sCellText, const tString& sSearc
         // constructs a fresh tColRowCellRange on the next Alloc. tSheet::Set() links the
         // slot to its new sheet right after the allocation.
         m_Sheet=nullptr;
+        tStaticColRowCellRange::Instance()->InvalidateLast(this);
 
         // The flag must stay true only while allocators tear cells down. A reused slot is live
         // again, and tCell::Clear() must then unregister dependents.
@@ -1460,14 +1461,24 @@ static void AssignInsertColRowCss(tWorkBook* sWorkBook, tColRow* sColRow, tForma
             
 	void  tColRowCellRange::FindRanges(tCell* sCell, tColRow::tContainerRange::tResult* sResult) {
 		sResult->clear();
-        if (sCell->Row()==nullptr) return;
-        if (sCell->Col()==nullptr) return;
+        if (sCell == nullptr) {
+            return;
+        }
+        // Resolve row/col on this sheet table; do not bounce through tItem::ColRowCellRange().
+        tColRow* wRow = ColRowByAllocatorRef(sCell->RowAllocatorRef(), true);
+        tColRow* wCol = ColRowByAllocatorRef(sCell->ColAllocatorRef(), false);
+        if (wRow == nullptr) {
+            return;
+        }
+        if (wCol == nullptr) {
+            return;
+        }
         
 #ifdef _DEBUGSK
-        assert(sCell->Row()!=nullptr);
-        assert(sCell->Col()!=nullptr);
+        assert(wRow != nullptr);
+        assert(wCol != nullptr);
 #endif
-		AppendRangesCoveringCell(this, sCell->Row(), sCell->RowIndex(), sCell->ColIndex(), sResult);
+		AppendRangesCoveringCell(this, wRow, wRow->Index(), wCol->Index(), sResult);
 #ifdef debugrangecovered
 		if (sResult->size() > 0) {
 			cout << "GetIndexersection " << endl;
@@ -4341,12 +4352,12 @@ static void AssignInsertColRowCss(tWorkBook* sWorkBook, tColRow* sColRow, tForma
 
 
 	// One class For all application
-	tStaticColRowCellRange* wStaticAllocatorTable=nullptr;
+	tStaticColRowCellRange* tStaticColRowCellRange::s_Instance = nullptr;
 
 	// SkTableAllocator =======================================================
 	// Container of all tColRowCellRange
 	//=========================================================================
-	tStaticColRowCellRange::tStaticColRowCellRange() {}
+	tStaticColRowCellRange::tStaticColRowCellRange() : m_LastRef(0), m_LastPtr(nullptr) {}
 	tStaticColRowCellRange::~tStaticColRowCellRange() {
  	}
 	
@@ -4358,29 +4369,29 @@ static void AssignInsertColRowCss(tWorkBook* sWorkBook, tColRow* sColRow, tForma
 #endif
 		return(wColRowCellRange);
 	}
-	tColRowCellRange* tStaticColRowCellRange::ColRowCellRange(tAllocatorRef sAllocatorRef) {
-        // Can be null (Delete m_Api) Cell & Range inter Sheet
-        if (m_ColRowCellRange.IsNullptr(sAllocatorRef)) return(nullptr);
-		return(m_ColRowCellRange(sAllocatorRef));
-	}
-
 
 	void tStaticColRowCellRange::Delete(tAllocatorRef sAllocatorRef) {
 #ifdef debugcolrowcellrange
 		cout << "tStaticColRowCellRange::Remove " << sAllocatorRef << endl;
 #endif
+		if (sAllocatorRef == m_LastRef) {
+			m_LastRef = 0;
+			m_LastPtr = nullptr;
+		}
 		m_ColRowCellRange.Delete(sAllocatorRef);
 	}
 
-	tStaticColRowCellRange* tStaticColRowCellRange::Instance() {
-		if (wStaticAllocatorTable == nullptr)  wStaticAllocatorTable = new tStaticColRowCellRange();
-		return(wStaticAllocatorTable);
-	};
+	void tStaticColRowCellRange::InvalidateLast(tColRowCellRange* sPtr) {
+		if ((sPtr != nullptr) && (sPtr == m_LastPtr)) {
+			m_LastRef = 0;
+			m_LastPtr = nullptr;
+		}
+	}
 
 	void tStaticColRowCellRange::Done() {
-		if (wStaticAllocatorTable != nullptr) {
-			delete(wStaticAllocatorTable);
-			wStaticAllocatorTable = nullptr;
+		if (s_Instance != nullptr) {
+			delete(s_Instance);
+			s_Instance = nullptr;
 		}
 	}
 	

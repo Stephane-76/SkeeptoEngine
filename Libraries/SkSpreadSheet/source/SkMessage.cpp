@@ -442,6 +442,10 @@ namespace SkSpreadSheet {
         m_Users.push_back(sUser);
     }
 
+    const tVectorUser& tCheckFormat::Users() const {
+        return(m_Users);
+    }
+
     tCheckFormat* tCheckFormat::Instance() {
         if (wStaticCheckFormat==nullptr) {
             wStaticCheckFormat=new tCheckFormat();

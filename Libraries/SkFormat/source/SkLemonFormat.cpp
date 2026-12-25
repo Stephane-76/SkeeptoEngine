@@ -56,6 +56,7 @@ tBool wGlobalInCss = false;
 
 using namespace SkRoot;
   void token_destructor(tToken sToken) {
+    (void)sToken;
   }
 }
   
@@ -1337,7 +1338,7 @@ static void yy_destructor(
     case 127: /* F_INTEGER */
     case 128: /* F_FLOAT */
 {
- token_destructor((yypminor->yy0)); 
+ (void)wInterface; token_destructor((yypminor->yy0)); 
 }
       break;
 /********* End destructor definitions *****************************************/

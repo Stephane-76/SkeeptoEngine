@@ -74,6 +74,15 @@ void _WriteJson(Writer<StringBuffer>* sWriter,tVariant& sValue) {
             }
             break;
         }
+        case tVariantType::t_array: {
+            tVariantArray* wArray = sValue.Array();
+            if (wArray != nullptr) {
+                wArray->JsonJavaScript(sWriter);
+            } else {
+                sWriter->Null();
+            }
+            break;
+        }
     }
 }
 

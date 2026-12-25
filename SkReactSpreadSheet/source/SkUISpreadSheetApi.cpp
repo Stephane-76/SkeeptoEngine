@@ -85,18 +85,6 @@ EM_JS(void, sker_js_on_cell_change, (const char* utf8), {
 #endif
 #endif
 
-#ifdef _DEBUGSK
-#pragma message "_DEBUGSK active"
-#endif
-#ifdef _RELEASE
-#pragma message "_RELEASE active"
-#endif
-#ifdef checksp
-#pragma message "checksp"
-#endif
-#ifdef checkfo
-#pragma message "checkfo"
-#endif
 
 #define _DebugInterface
 // Toggle the verbose JSON dumps emitted by _ReadJson/_WriteJson. The full
@@ -2600,7 +2588,7 @@ void tUISpreadSheet::_OnCellChange(tCell* sCell,tVariant& sValue) {
 		// per-cell CompilCell).
 		tSpreadSheetContainer::Instance()->JsonBegin();
         // Set Last Cell
-        tCell* wCellExtend = EnsureCell(sDynamicRow, sDynamicCol);
+        EnsureCell(sDynamicRow, sDynamicCol);
 
 		for (tInt wCol = 1; wCol <= sDynamicCol; wCol++) {
 			if (wCol > 1) {

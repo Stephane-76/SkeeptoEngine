@@ -2231,6 +2231,15 @@ namespace SkSpreadSheet {
             tSheet* wSheet = m_SheetAllocator(wSheetIndex);
             wSheet->CheckFormat();
         }
+        // Deleted sheets stay allocated off-list until undo is discarded.
+        // Collaboration peers keep that sheet after the JSON undo object is gone.
+        for (const auto& wOffList : m_OffListSheets) {
+            if (!m_SheetAllocator.IsNullptr(wOffList.second)) {
+                if (tSheet* wSheet = m_SheetAllocator(wOffList.second)) {
+                    wSheet->CheckFormat();
+                }
+            }
+        }
     }
 #endif
 #ifdef _DEBUGSK

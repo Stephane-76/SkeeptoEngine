@@ -37,7 +37,7 @@ using namespace SkRoot;
 // Define Token =======================
 %token_type {tToken}
 %default_type {tToken}
-%token_destructor { token_destructor($$); }
+%token_destructor { (void)wInterface; token_destructor($$); }
 
 %extra_argument { tLemonInterface *wInterface }
 

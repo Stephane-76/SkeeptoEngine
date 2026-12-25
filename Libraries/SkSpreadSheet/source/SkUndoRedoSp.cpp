@@ -7337,12 +7337,8 @@ void UndoWriteSheetSh(Writer<StringBuffer>* sWriter, const tSharedString& sSheet
 
 #ifdef checkfo
     void tUndoDeleteSheet::IncCheckfo(tFormatApi* sFormatApi) {
-        if (!m_Redo) {
-            tWorkBook* wWorkBook = tSpreadSheetContainer::Instance()->ActiveWorkBook();
-            tSheet* wSheet = wWorkBook->SheetByAllocator(m_SheetAllocatorRef);
-            // After do wSheet==nullptr if (Json)
-            if (wSheet!=nullptr) wSheet->CheckFormat();
-        }
+        // Off-list deleted sheets are counted by tWorkBook::CheckFormat.
+        (void)sFormatApi;
     }
 #endif
 

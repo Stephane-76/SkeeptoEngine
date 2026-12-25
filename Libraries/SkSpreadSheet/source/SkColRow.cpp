@@ -408,7 +408,13 @@ namespace SkSpreadSheet {
                 tSize wIndex = sValue["fo"].GetInt();
                 tString wFormat=wFormatApi->ReadJsonGetFormat(wIndex);
                 tFormatRef wCss=wFormatApi->ApplyCellFormat(wFormat);
-                if (wCss!=0) m_Css=wCss; // if error 0 res
+                if (wCss!=0) {
+                    // Replace the live ref; JSON reload must not leak the previous owner.
+                    if (m_Css != 0) {
+                        sColRowCellRange->Sheet()->WorkBook()->DeleteCellFormat(m_Css);
+                    }
+                    m_Css=wCss;
+                }
             }
         }
     

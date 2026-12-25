@@ -988,6 +988,10 @@ private:
             typedef tAllocator<tColRowCellRange, tAllocatorRef, 16> tAllocatorColRowCellRange;
             //! Array for all ColRowCellRange
             tAllocatorColRowCellRange m_ColRowCellRange;
+            //! Last resolved sheet table. Calculation almost always hits the same sheet.
+            tAllocatorRef m_LastRef;
+            tColRowCellRange* m_LastPtr;
+            static tStaticColRowCellRange* s_Instance;
         public:
             /// @brief      Constructor tStaticAllocatorTable.
             tStaticColRowCellRange();
@@ -1009,12 +1013,36 @@ private:
             /// @brief      Delete  tColRowCellRange by Index.
             /// @param[in]	sIndex tIndex
             void Delete(tAllocatorRef sAllocatorRef);
+            /// @brief      Drop the last-hit cache when it points at sPtr.
+            void InvalidateLast(tColRowCellRange* sPtr);
 
             /// @brief      Return static instance of SkTableAllocatorTable.
             /// @return		SkTableAllocatorTable*
             static tStaticColRowCellRange* Instance();
             static void Done();
     };
+
+    SkInline tColRowCellRange* tStaticColRowCellRange::ColRowCellRange(tAllocatorRef sAllocatorRef) {
+        if ((sAllocatorRef == m_LastRef) && (m_LastPtr != nullptr)) {
+            return(m_LastPtr);
+        }
+        // Can be null (Delete m_Api) Cell & Range inter Sheet
+        if (m_ColRowCellRange.IsNullptr(sAllocatorRef)) {
+            m_LastRef = 0;
+            m_LastPtr = nullptr;
+            return(nullptr);
+        }
+        m_LastRef = sAllocatorRef;
+        m_LastPtr = m_ColRowCellRange(sAllocatorRef);
+        return(m_LastPtr);
+    }
+
+    SkInline tStaticColRowCellRange* tStaticColRowCellRange::Instance() {
+        if (s_Instance == nullptr) {
+            s_Instance = new tStaticColRowCellRange();
+        }
+        return(s_Instance);
+    }
 
 } // End of namespace
 #endif

@@ -73,6 +73,7 @@ option(SK_BUILD_TESTS "Build Libraries_test executables" ON)
 option(SK_BUILD_APPS "Build SkExcel, SkPressureSp, and SkReactSpreadSheet" ON)
 option(SK_BUILD_SKEXCEL_LIB "Build SkExcelLib.js/.wasm (in-process wasm module, wasm only)" ON)
 option(SK_BUILD_REACT_NODE "Build Node.js SkReactSpreadSheet (ENVIRONMENT=node, wasm32 only)" ON)
+# Do not use Skeepto in multi-user mode.
 option(SK_SPREADSHEET_TEST_MULTI_USER "Pass TestMultiUser to SkSpreadSheet (native tests only)" OFF)
 option(SK_FETCH_THIRD_PARTY "Clone missing third-party repos into third-party/" ON)
 option(SK_BUILD_THIRD_PARTY "Compile cppunit / pugixml / libzip when needed" ON)

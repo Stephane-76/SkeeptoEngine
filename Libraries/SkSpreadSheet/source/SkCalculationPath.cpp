@@ -22,10 +22,6 @@
 #define _debug_topo_blocked
 
 
-// Calculation traces: opt in with -Ddebug_calculation, -Ddebug_calculation_covered, -Ddebug_topo_blocked, etc.
-#ifndef __EMSCRIPTEN__
-#define thread_calculation
-#endif
 
 namespace SkSpreadSheet {
 
@@ -1624,20 +1620,10 @@ namespace {
 		m_RootItemPathRef = 0;
 		m_LastNbItemPath = 0;
 		ResetCalculationPassGuards();
-
-#ifdef thread_calculation
-		std::thread threadObj([&, this] {
-			Add(sCell);
-			// At the end reduce Path
-			Reduce();
-			});
-		//SetThreadPriority(threadObj.native_handle(), THREAD_PRIORITY_HIGHEST);
-		//threadObj.join();
-#else
+		// Add cell to path
 		Add(sCell);
 		// At the end reduce Path
 		Reduce();
-#endif
 	}
 
 	void tContainerPath::Calculate(tColRowCellRange* sColRowCellRange, tTempoRect* sRect) {
@@ -1646,20 +1632,10 @@ namespace {
 		m_RootItemPathRef = 0;
 		m_LastNbItemPath = 0;
 		ResetCalculationPassGuards();
-//#if defined(_WIN32) && defined(thread_calculation)
-#ifdef thread_calculation
-		std::thread threadObj([&, this] {
-			AddRect(sColRowCellRange, sRect);
-			// At the end reduce Path
-			Reduce();
-			});
-		//SetThreadPriority(threadObj.native_handle(), THREAD_PRIORITY_HIGHEST);
-		threadObj.join();
-#else
+		// Add rect to path
 		AddRect(sColRowCellRange, sRect);
 		// At the end reduce Path
 		Reduce();
-#endif
 	}
 
 	void tContainerPath::Calculate(tColRowCellRange* sColRowCellRange, const tSelect& sSelect) {
@@ -1668,22 +1644,10 @@ namespace {
 		m_RootItemPathRef = 0;
 		m_LastNbItemPath = 0;
 		ResetCalculationPassGuards();
- 
-//#if defined(__EMSCRIPTEN__) && defined(thread_calculation)
-#ifdef thread_calculation
-		// Capture sSelect by reference (const reference is safe in thread since object lifetime is guaranteed)
-		std::thread threadObj([sColRowCellRange, &sSelect, this] {
-			AddSelect(sColRowCellRange, sSelect);
-			// At the end reduce Path
-			Reduce();
-			});
-		//SetThreadPriority(threadObj.native_handle(), THREAD_PRIORITY_HIGHEST);
-		threadObj.join();
-#else
+		// Add select to path
 		AddSelect(sColRowCellRange, sSelect);
 		// At the end reduce Path
 		Reduce();
-#endif
 	}
 
 	void tContainerPath::Debug() const {
