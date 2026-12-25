@@ -841,6 +841,49 @@ static void FinishDigitRun(const tDigitRun& sRun, tString& sDigits, tInt& sLeadP
 
 } // namespace
 
+    // Negative sections that print ")" push that glyph to the right edge. A positive
+    // (or zero) amount of the same format then sits one ")" too far right. Reserve
+    // that width as a trailing skip, unless the applied section already ends with "_)" .
+    static tBool NegativeSectionUsesParentheses(const std::vector<tString>& sSections) {
+        if (sSections.size() < 2 || sSections[1].empty()) {
+            return false;
+        }
+        return sSections[1].find('(') != tString::npos && sSections[1].find(')') != tString::npos;
+    }
+
+    static tBool LayoutAlreadyReservesClosingParen(const tVectorNumberLayoutItem& sLayout) {
+        if (sLayout.empty()) {
+            return false;
+        }
+        const tNumberLayoutItem& wLast = sLayout.back();
+        return wLast.m_Kind == tNumberLayoutKind::t_skip && wLast.m_Text == ")";
+    }
+
+    static void ReserveClosingParenWidth(const std::vector<tString>& sSections, tDouble sNumber,
+                                         tString& sText, tVectorNumberLayoutItem& sLayout) {
+        if (sNumber < 0 || sText.empty() || !NegativeSectionUsesParentheses(sSections)) {
+            return;
+        }
+        if (LayoutAlreadyReservesClosingParen(sLayout)) {
+            return;
+        }
+        if (!sText.empty() && sText.back() == ')') {
+            return;
+        }
+        if (sLayout.empty()) {
+            tNumberLayoutItem wText;
+            wText.m_Kind = tNumberLayoutKind::t_text;
+            wText.m_Text = sText;
+            sLayout.push_back(wText);
+        }
+        tNumberLayoutItem wSkip;
+        wSkip.m_Kind = tNumberLayoutKind::t_skip;
+        wSkip.m_Text = ")";
+        sLayout.push_back(wSkip);
+        // Same rule as "_x": the flat text counts the blank as one space.
+        sText += " ";
+    }
+
     tString NormalizeExcelNumberFormatToUs(const tString& sFormatString) {
         if (sFormatString.empty()) {
             return sFormatString;
@@ -1847,6 +1890,7 @@ static void FinishDigitRun(const tDigitRun& sRun, tString& sDigits, tInt& sLeadP
             if (FormatLayoutSection(selectedFormat, sNumber, !wExplicitNegative, wText, wLayout)) {
                 if (sLayout != nullptr) {
                     sLayout->swap(wLayout);
+                    ReserveClosingParenWidth(sections, sNumber, wText, *sLayout);
                 }
                 return wText;
             }
@@ -1867,6 +1911,9 @@ static void FinishDigitRun(const tDigitRun& sRun, tString& sDigits, tInt& sLeadP
                         result.compare(result.size() - suffixWithSpace.size(), suffixWithSpace.size(), suffixWithSpace) == 0) {
                         tString numericPart = result.substr(0, result.size() - suffixWithSpace.size());
                         result = "(" + numericPart + ")" + suffixWithSpace;
+                        if (sLayout != nullptr) {
+                            ReserveClosingParenWidth(sections, sNumber, result, *sLayout);
+                        }
                         return result;
                     }
                 }
@@ -1881,6 +1928,9 @@ static void FinishDigitRun(const tDigitRun& sRun, tString& sDigits, tInt& sLeadP
                         result = "-" + result;
                     }
                 }
+            }
+            if (sLayout != nullptr) {
+                ReserveClosingParenWidth(sections, sNumber, result, *sLayout);
             }
             return result;
         }

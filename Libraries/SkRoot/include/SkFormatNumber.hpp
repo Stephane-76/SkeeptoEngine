@@ -198,7 +198,9 @@ namespace SkRoot {
         /// @param[in] sNumber tDouble - Number to format
         /// @param[in] sFormatString tString - Excel format string (supports up to 4 sections)
         /// @return tFormatResult - text, optional color name, and the layout pieces
-        ///         when the applied section uses "_x" or "*x" (accounting formats)
+        ///         when the applied section uses "_x" or "*x" (accounting formats),
+        ///         or when a parenthesis format needs a trailing ")" blank on
+        ///         positive and zero amounts so they line up with the negatives.
         tFormatResult FormatNumberWithInfo(tDouble sNumber, const tString& sFormatString);
         
         /// @brief Format multiple numbers with same format (optimized)

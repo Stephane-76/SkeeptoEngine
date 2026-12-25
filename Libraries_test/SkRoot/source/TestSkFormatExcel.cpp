@@ -296,6 +296,53 @@ void TestSkFormatExcel::TestSkFormatExcelNumber() {
     wFormattedNumber = wNumberFormatter->FormatNumber(0.0, wFormatString);
     CPPUNIT_ASSERT_MESSAGE("US accounting zero should be a dash", wFormattedNumber == " -   ");
 
+    // Parenthesis formats without "_)" : the grid reserves the width of ")" on
+    // positive and zero amounts. TEXT()/FormatNumber stays unchanged.
+    wFormatString = "#,##0.00;(#,##0.00)";
+    wFormattedNumber = wNumberFormatter->FormatNumber(87.04, wFormatString);
+    CPPUNIT_ASSERT_MESSAGE("paren format TEXT stays without the pad", wFormattedNumber == "87.04");
+    wInfo = wNumberFormatter->FormatNumberWithInfo(87.04, wFormatString);
+    CPPUNIT_ASSERT_MESSAGE("paren positive display reserves ')'", wInfo.text == "87.04 ");
+    CPPUNIT_ASSERT_MESSAGE("paren positive layout has 2 pieces", wInfo.m_Layout.size() == 2);
+    if (wInfo.m_Layout.size() == 2) {
+        CPPUNIT_ASSERT_MESSAGE("paren positive [0] digits",
+            wInfo.m_Layout[0].m_Kind == tNumberLayoutKind::t_text && wInfo.m_Layout[0].m_Text == "87.04");
+        CPPUNIT_ASSERT_MESSAGE("paren positive [1] skip ')'",
+            wInfo.m_Layout[1].m_Kind == tNumberLayoutKind::t_skip && wInfo.m_Layout[1].m_Text == ")");
+    }
+    wInfo = wNumberFormatter->FormatNumberWithInfo(-94.24, wFormatString);
+    CPPUNIT_ASSERT_MESSAGE("paren negative stays wrapped", wInfo.text == "(94.24)");
+    CPPUNIT_ASSERT_MESSAGE("paren negative has no pad layout", wInfo.m_Layout.empty());
+    wInfo = wNumberFormatter->FormatNumberWithInfo(0.0, wFormatString);
+    CPPUNIT_ASSERT_MESSAGE("paren zero also reserves ')'", wInfo.text == "0.00 ");
+    CPPUNIT_ASSERT_MESSAGE("paren zero layout ends with skip ')'",
+        wInfo.m_Layout.size() == 2 &&
+        wInfo.m_Layout[1].m_Kind == tNumberLayoutKind::t_skip &&
+        wInfo.m_Layout[1].m_Text == ")");
+
+    wFormatString = "#,##0.00 \"DKK\";(#,##0.00 \"DKK\")";
+    wInfo = wNumberFormatter->FormatNumberWithInfo(87.04, wFormatString);
+    CPPUNIT_ASSERT_MESSAGE("paren currency positive reserves ')'",
+        wInfo.text == "87.04 DKK " &&
+        wInfo.m_Layout.size() == 2 &&
+        wInfo.m_Layout[1].m_Kind == tNumberLayoutKind::t_skip &&
+        wInfo.m_Layout[1].m_Text == ")");
+    wInfo = wNumberFormatter->FormatNumberWithInfo(-94.24, wFormatString);
+    CPPUNIT_ASSERT_MESSAGE("paren currency negative keeps ')'", wInfo.text == "(94.24 DKK)");
+
+    // Accounting mask already ends with "_)" : do not add a second blank.
+    wFormatString = "_(* #,##0.00_);_(* (#,##0.00);_(* \"-\"??_);_(@_)";
+    wInfo = wNumberFormatter->FormatNumberWithInfo(1234.5, wFormatString);
+    CPPUNIT_ASSERT_MESSAGE("US accounting positive keeps its own pad", wInfo.text == " 1,234.50 ");
+    CPPUNIT_ASSERT_MESSAGE("US accounting positive layout is unchanged", wInfo.m_Layout.size() == 4);
+    if (wInfo.m_Layout.size() == 4) {
+        CPPUNIT_ASSERT_MESSAGE("US accounting positive still ends with skip ')'",
+            wInfo.m_Layout[3].m_Kind == tNumberLayoutKind::t_skip && wInfo.m_Layout[3].m_Text == ")");
+    }
+
+    wInfo = wNumberFormatter->FormatNumberWithInfo(1234.0, "#,##0;-#,##0");
+    CPPUNIT_ASSERT_MESSAGE("minus format has no paren pad", wInfo.m_Layout.empty() && wInfo.text == "1,234");
+
     // ==============================================================
     // Zero padding and optional decimals
     // ==============================================================
