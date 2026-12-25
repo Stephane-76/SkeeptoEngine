@@ -1632,7 +1632,7 @@ namespace {
 			Reduce();
 			});
 		//SetThreadPriority(threadObj.native_handle(), THREAD_PRIORITY_HIGHEST);
-		threadObj.join();
+		//threadObj.join();
 #else
 		Add(sCell);
 		// At the end reduce Path

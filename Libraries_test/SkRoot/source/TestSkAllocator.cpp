@@ -5,6 +5,10 @@
 
 #include "../include/TestSkAllocator.hpp"
 
+tInt tTestAllocator::s_NbConstruct = 0;
+tInt tTestAllocator::s_NbClear = 0;
+tInt tTestAllocator::s_NbDestroy = 0;
+
 // Registers the fixture into the 'registry'
 CPPUNIT_TEST_SUITE_REGISTRATION(TestSkAllocator);
 
@@ -25,10 +29,10 @@ void TestSkAllocator::TestAllocator() {
 	tInt wIndex = 0;
 
 	//cout << "sizeof(SkTestAllocator)=" << sizeof(SkTestAllocator) << endl;
-	tTestAllocator* wNew = new tTestAllocator();
 	for (int wInd = 0; wInd < wNb; wInd++) {
-		tClass* wClass;
+		tTestAllocator* wClass;
 		tie(wIndex,wClass) = m_Allocator.Alloc();
+		CPPUNIT_ASSERT(wClass != nullptr);
         if (wInd % wModulo==0) {
             //cout << "." << wInd << endl;
         }
@@ -48,17 +52,16 @@ void TestSkAllocator::TestAllocator() {
 			m_Allocator.Delete(wIndex);
 		}
 	}
-	tInt wIndex2; 
-	tClass* wClass;
+	tAllocatorRef wIndex2;
+	tTestAllocator* wClass;
 	tie (wIndex2,wClass) = m_Allocator.Alloc();
+	CPPUNIT_ASSERT(wClass != nullptr);
 	for (int wInd = 0; wInd < wNb; wInd++) {
         if (!m_Allocator.IsNullptr(wInd)) {
             m_Allocator.Delete(wInd);
         }
 		//if (i % wModulo==0) cout << ". " << i << endl;
 	}
-
- 	delete(wNew);
 }
 
 void TestSkAllocator::TestIsAllocated() {
@@ -98,6 +101,48 @@ void TestSkAllocator::TestIsAllocated() {
 	tTestAllocator* wNewElem;
 	tie(wNewRef, wNewElem) = wAllocator.Alloc();
 	CPPUNIT_ASSERT_MESSAGE("new element", wAllocator.IsAllocated(wNewElem));
+}
+
+void TestSkAllocator::TestReuseConstructsFreshObject() {
+	typedef tAllocator<tTestAllocator, tAllocatorRef, 4> tSmallAllocator;
+	tSmallAllocator wAllocator;
+
+	tTestAllocator::s_NbConstruct = 0;
+	tTestAllocator::s_NbClear = 0;
+	tTestAllocator::s_NbDestroy = 0;
+
+	tAllocatorRef wKeepRef = 0;
+	tTestAllocator* wKeep = nullptr;
+	tie(wKeepRef, wKeep) = wAllocator.Alloc();
+	CPPUNIT_ASSERT(wKeep != nullptr);
+
+	tAllocatorRef wRef = 0;
+	tTestAllocator* wElem = nullptr;
+	tie(wRef, wElem) = wAllocator.Alloc();
+	CPPUNIT_ASSERT(wElem != nullptr);
+	CPPUNIT_ASSERT_EQUAL(tInt(2), tTestAllocator::s_NbConstruct);
+	CPPUNIT_ASSERT_EQUAL(tInt(2), wElem->m_Int);
+	CPPUNIT_ASSERT_MESSAGE("default variant", wElem->m_Variant1.String() == "Coucou");
+
+	wElem->m_Int = 99;
+	wElem->m_Variant1 = "Dirty";
+
+	// Keep one live element so Delete does not free the track (which would destroy the zombie).
+	CPPUNIT_ASSERT(wAllocator.Delete(wRef));
+	CPPUNIT_ASSERT_EQUAL(tInt(1), tTestAllocator::s_NbClear);
+	// Lifetime ends when the slot is reused, not at Delete: stale pointers stay readable until then.
+	CPPUNIT_ASSERT_EQUAL(tInt(0), tTestAllocator::s_NbDestroy);
+	CPPUNIT_ASSERT(wAllocator.IsNullptr(wRef));
+
+	tAllocatorRef wReuseRef = 0;
+	tTestAllocator* wReuse = nullptr;
+	tie(wReuseRef, wReuse) = wAllocator.Alloc();
+	CPPUNIT_ASSERT(wReuse != nullptr);
+	CPPUNIT_ASSERT_EQUAL(wRef, wReuseRef);
+	CPPUNIT_ASSERT_EQUAL(tInt(1), tTestAllocator::s_NbDestroy);
+	CPPUNIT_ASSERT_EQUAL(tInt(3), tTestAllocator::s_NbConstruct);
+	CPPUNIT_ASSERT_EQUAL(tInt(2), wReuse->m_Int);
+	CPPUNIT_ASSERT_MESSAGE("fresh variant after reuse", wReuse->m_Variant1.String() == "Coucou");
 }
 
 void TestSkAllocator::setUp() {

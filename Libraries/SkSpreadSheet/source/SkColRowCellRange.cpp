@@ -223,8 +223,8 @@ static tBool FindCellTextMatches(const tString& sCellText, const tString& sSearc
         // Delete m_VectorVolatileCell
         m_VectorVolatileCell.clear();
 
-        // Drop the link to the owner sheet: the allocator clears this slot again when it is reused
-        // (tAllocatorTrack::Alloc), and by then the sheet may have been freed. tSheet::Set() links the
+        // Drop the link to the owner sheet. The allocator destroys this slot on Delete and
+        // constructs a fresh tColRowCellRange on the next Alloc. tSheet::Set() links the
         // slot to its new sheet right after the allocation.
         m_Sheet=nullptr;
 
@@ -1006,8 +1006,7 @@ static void AssignInsertColRowCss(tWorkBook* sWorkBook, tColRow* sColRow, tForma
        if (sCell == nullptr) {
            return(false);
        }
-       // Match this object by pointer through the allocator. Do not resolve via Row/Col first:
-       // recycled slots still carry stale Row/Col and would unregister a different live cell.
+       // Match this object by pointer through the allocator. Do not resolve via Row/Col first.
        for (auto it = m_VectorVolatileCell.begin(); it != m_VectorVolatileCell.end(); ++it) {
            if (m_AllocatorCell(*it) == sCell) {
                m_VectorVolatileCell.erase(it);

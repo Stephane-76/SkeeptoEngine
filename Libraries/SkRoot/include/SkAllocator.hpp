@@ -1,4 +1,4 @@
-//================================================e=============================
+//=============================================================================
 // Skeema Allocator
 /**
 * @page SkAllocator
@@ -14,6 +14,7 @@
 
 #include <stdlib.h>
 #include <cstdint>
+#include <new>
 #include <tuple>
 #include <vector>
 #include "../include/SkTypes.hpp"
@@ -25,14 +26,33 @@ namespace SkRoot {
 #define _checkallocator
 #endif
 
-	//! Class containing the stored class with a field to indicate if the element is empty or deleted
+	//! Slot holding raw storage for one T. T is constructed on Alloc.
+	//! Delete runs Clear(); the destructor runs when the slot is reused or the track is freed.
 	template <class T>
 	struct alignas(SkAlign) tAllocatorEnreg {
 	public:
-		T		m_Elem{};
-		tBool	m_Empty; 
+		alignas(T) tUByte	m_Storage[sizeof(T)];
+		tBool				m_Empty;
 		tAllocatorEnreg() : m_Empty(true) {}
 		~tAllocatorEnreg() {}
+
+		/// @brief Pointer to the slot storage. Does not imply that T is alive.
+		T* Ptr() {
+			return(std::launder(reinterpret_cast<T*>(m_Storage)));
+		}
+		const T* Ptr() const {
+			return(std::launder(reinterpret_cast<const T*>(m_Storage)));
+		}
+
+		/// @brief Default-construct T in this slot.
+		T* Construct() {
+			return(new (static_cast<void*>(m_Storage)) T());
+		}
+
+		/// @brief Destroy the live T in this slot.
+		void Destroy() {
+			Ptr()->~T();
+		}
 	};
 
 	//! Track containing T classes, not pointer for T, S integer value
@@ -43,24 +63,38 @@ namespace SkRoot {
 		S						m_Last;
 		S						m_NbElem;
 		stack<S>				m_StackDelete;
+
+		/// @brief End the lifetime of every constructed element. Optionally run T::Clear() first on live ones.
+		///        Deleted slots stay constructed until reuse or track teardown, so stale
+		///        pointers still designate a zombie object rather than freed storage.
+		void DestroyConstructed(const tBool sClear) {
+			if (m_Last == max_value<S>) {
+				return;
+			}
+			for (S wIndex = 0; wIndex <= m_Last; ++wIndex) {
+				tAllocatorEnreg<T>& wElem = m_Enreg[wIndex];
+				if (!wElem.m_Empty) {
+					if (sClear) {
+						wElem.Ptr()->Clear();
+					}
+				}
+				wElem.Destroy();
+				wElem.m_Empty=true;
+			}
+		}
 	public:
 		tAllocatorTrack() : tClass(), m_Last(max_value<S>),m_NbElem(0)  {
 		}
-        /*
-        ~tAllocatorTrack() {
-        }
-		*/
+		~tAllocatorTrack() {
+			// Live objects and deleted zombies are destroyed without T::Clear(),
+			// matching the previous Clear(false) path.
+			DestroyConstructed(false);
+		}
+
         /// @brief      Method Clear if if erase = true delete Item
         /// @param[in]  sDelete  tBool default = true
         void Clear(const tBool sDelete=true) {
-            if (sDelete) {
-                for (auto& wElem : m_Enreg) {
-                    if (!wElem.m_Empty) {
-                        wElem.m_Elem.Clear();
-                        wElem.m_Empty=true;
-                    }
-                }
-            }
+			DestroyConstructed(sDelete);
             while (!m_StackDelete.empty()) {
                 m_StackDelete.pop();
             }
@@ -81,14 +115,16 @@ namespace SkRoot {
 					throw(tExceptionInternalError(wStream.str()));
 				}
 #endif
-				// Clear the element before reusing it to avoid residual data
-				m_Enreg[wIndex].m_Elem.Clear();
+				// Recycled slot still holds a zombie: end its lifetime before constructing a fresh T.
+				m_Enreg[wIndex].Destroy();
 			} else {
 				if (m_Last == SizeTrack-1) {
 					return(max_value<S>); // Return Max S (works for both signed and unsigned)
 				}
 				wIndex=++m_Last;
 			}
+			// Fresh object: recycled slots no longer keep residual Row/Col or other state.
+			m_Enreg[wIndex].Construct();
 			// Add NbElem 
 			m_NbElem++;
 #ifdef debugallocator
@@ -121,7 +157,9 @@ namespace SkRoot {
 #ifdef debugallocator
             cout << "SkDelete :" <<  sCallerRef;
 #endif
-			m_Enreg[sIndex].m_Elem.Clear();
+			// Clear the live object but keep it constructed until the slot is reused.
+			// Callers still hold raw pointers after Delete (undo m_Range, dependents).
+			m_Enreg[sIndex].Ptr()->Clear();
 			m_StackDelete.push(sIndex);
 			m_Enreg[sIndex].m_Empty = true;
 #ifdef debugallocator
@@ -161,7 +199,7 @@ namespace SkRoot {
 #ifdef debugallocator
 			cout << "SkGet :" << sIndex << " Ok" << endl;
 #endif
-			return(&(m_Enreg[sIndex].m_Elem));
+			return(m_Enreg[sIndex].Ptr());
 		}
 
         SkInline tBool IsNullptr(const S sIndex) const {
@@ -178,7 +216,7 @@ namespace SkRoot {
 		/// @return True if sElem is the address of an element of this track that is not empty
 		SkInline tBool IsAllocated(const T* sElem) const {
 			const uintptr_t wAddress = reinterpret_cast<uintptr_t>(sElem);
-			const uintptr_t wFirst = reinterpret_cast<uintptr_t>(&(m_Enreg[0].m_Elem));
+			const uintptr_t wFirst = reinterpret_cast<uintptr_t>(m_Enreg[0].Ptr());
 			if ((wAddress < wFirst) || (wAddress - wFirst >= sizeof(m_Enreg))) {
 				return(false);
 			}
@@ -195,8 +233,9 @@ namespace SkRoot {
 	};
 
 	//=========================================================================
-	//! Allocator Root "Contains the tracks". T must have Clear() method. Example : SkAllocator<SkItem,tInt,1024>
-	template <class T, typename S, tInt SizeTrack>
+	//! Allocator Root "Contains the tracks". T must have a default constructor and a Clear() method.
+	//! Example : SkAllocator<SkItem,tInt,1024>
+	template <class T, typename S, S SizeTrack>
 	class alignas(SkAlign) tAllocator : tClass {
 	private:
 		typedef vector< tAllocatorTrack<T, S, SizeTrack>*> tVectorAllocatorTrack;
@@ -209,6 +248,9 @@ namespace SkRoot {
 		tAllocator() : tClass() , m_Last(0) {
 			Init();
 		}
+
+		tAllocator(const tAllocator&) = delete;
+		tAllocator& operator=(const tAllocator&) = delete;
         
 		/// @brief Destructor
 		~tAllocator() {
@@ -451,6 +493,6 @@ namespace SkRoot {
 			return(wResult);
 		}
 	};
-} // end of namespape
+} // end of namespace
 
 #endif

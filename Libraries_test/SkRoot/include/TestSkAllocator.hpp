@@ -14,6 +14,10 @@ using namespace SkRoot;
 
 class tTestAllocator : public tClass {
 	public:
+		static tInt s_NbConstruct;
+		static tInt s_NbClear;
+		static tInt s_NbDestroy;
+
 		void*    Test1;
 		void*	 Test2;
 		tInt	 m_Int;
@@ -37,11 +41,14 @@ class tTestAllocator : public tClass {
 							m_Variant3(3),
 							m_Variant4(4),
 							m_Variant5(5) {
-
-
+			s_NbConstruct++;
 		}
-		void Clear() {}
-		virtual ~tTestAllocator() {}
+		void Clear() {
+			s_NbClear++;
+		}
+		virtual ~tTestAllocator() {
+			s_NbDestroy++;
+		}
 		tTestAllocator& operator = (tTestAllocator& sSkTestAllocator) {
 			Test1 = sSkTestAllocator.Test1;
 			Test2 = sSkTestAllocator.Test2;
@@ -73,6 +80,7 @@ class TestSkAllocator : public CPPUNIT_NS::TestFixture {
 
 	CPPUNIT_TEST(TestAllocator);
 	CPPUNIT_TEST(TestIsAllocated);
+	CPPUNIT_TEST(TestReuseConstructsFreshObject);
 
 	CPPUNIT_TEST_SUITE_END();
 private:
@@ -86,6 +94,8 @@ private:
 	/// IsAllocated() tells whether a pointer designates a live element without reading through it,
 	/// so it stays valid for a stale pointer whose track was freed.
 	void TestIsAllocated();
+	/// The next Alloc destroys the deleted zombie and constructs a fresh T in the recycled slot.
+	void TestReuseConstructsFreshObject();
 
 public:
 	void setUp();

@@ -252,9 +252,8 @@ namespace SkSpreadSheet {
                   }
         }
 
-        // Do NOT DeleteVolatile here. Alloc-reuse calls Clear() on a recycled slot whose
-        // Row/Col still point at a live grid cell — that wrongly unregisters that cell.
-        // Callers that destroy a live cell (DeleteCell / ClearFormula*) unregister first.
+        // Do NOT DeleteVolatile here. Callers that destroy a live cell
+        // (DeleteCell / ClearFormula*) unregister first.
        
         tItem::Clear();
         m_Value.Clear();
