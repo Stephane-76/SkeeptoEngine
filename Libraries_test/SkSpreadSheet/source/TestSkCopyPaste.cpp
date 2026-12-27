@@ -1102,7 +1102,7 @@ void TestSkCopyPaste::TestUndoPasteCollaborationPayloadTooLarge() {
     CPPUNIT_ASSERT_MESSAGE("TestUndoPasteCollaborationPayloadTooLarge paste must be rejected",
         !wInterface.UndoPaste("B1"));
     CPPUNIT_ASSERT(wInterface.Cell("B1") == nullptr);
-    CPPUNIT_ASSERT(wInterface.Error().find("collaboratif") != tString::npos);
+    CPPUNIT_ASSERT(wInterface.Error().find("collaborative") != tString::npos);
 
     // Do not leave a huge clipboard for the next test (tUndoPaste reads it on construction).
     tApplication::Instance()->Clipboard()->Text("");

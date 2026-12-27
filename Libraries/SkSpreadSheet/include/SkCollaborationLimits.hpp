@@ -16,8 +16,8 @@ namespace SkSpreadSheet {
     }
 
     inline const char* CollaborationPasteTooLargeMessage() {
-        return "Copier-coller trop volumineux pour le mode collaboratif (max. 384 Ko). "
-               "Reduisez la selection ou effectuez plusieurs operations.";
+        return "Copy-paste is too large for collaborative mode (max. 384 KB). "
+               "Reduce the selection or split it into several operations.";
     }
 
 } // namespace SkSpreadSheet

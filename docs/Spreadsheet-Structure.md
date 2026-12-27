@@ -115,7 +115,7 @@ the rows, columns, and cells that are actually used.
 | `tColRow` | [`SkColRow.hpp`](../Libraries/SkSpreadSheet/include/SkColRow.hpp) | One row **or** one column. Holds the index, the size (mm), the format, the cell count, and the outline (parent, children, open / closed). Also lists the ranges that cross this row or column. |
 | `tItem` | [`SkItem.hpp`](../Libraries/SkSpreadSheet/include/SkItem.hpp) | Ancestor of `tCell` and `tRange`. Type (`t_Cell`, `t_Range`, `t_Attribute`), position by allocator reference, and the inverse list of formulas that depend on this item. |
 | `tCell` | [`SkCell.hpp`](../Libraries/SkSpreadSheet/include/SkCell.hpp) | A cell. Value (`tVariant`), formula handle, format (`tFormatRef`), references read by the formula, calculation-path node. Implements `tInterfaceCompil` so the parser can attach a formula. |
-| `tCellExtend` | [`SkCell.hpp`](../Libraries/SkSpreadSheet/include/SkCell.hpp) | Output rectangle of an array formula (CSE / bounded spill area). |
+| `tCellExtend` | [`SkCell.hpp`](../Libraries/SkSpreadSheet/include/SkCell.hpp) | Optional extra cell payload (commentary). Spill bounds live on `SpillRange`. |
 | `tRange` | [`SkRange.hpp`](../Libraries/SkSpreadSheet/include/SkRange.hpp) | Rectangle (top, left, bottom, right) pointed at by a formula (`SUM(A1:B10)`). Formulas that use it are its dependents. |
 | `tCellAttribute` | [`SkCellAttribute.hpp`](../Libraries/SkSpreadSheet/include/SkCellAttribute.hpp) | Property cell of a widget, addressed as `A1.Title`. It is a real calculation cell, derived from `tCell`. |
 | `tCallBackFindCell` | [`SkColRowCellRange.hpp`](../Libraries/SkSpreadSheet/include/SkColRowCellRange.hpp) | Grid walk for Find (match case, entire cell). |

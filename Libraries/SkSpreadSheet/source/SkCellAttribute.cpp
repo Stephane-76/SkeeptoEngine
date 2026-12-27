@@ -12,7 +12,7 @@ namespace SkSpreadSheet {
 		Type(tTypeItem::t_Attribute);
 	}
 
-	tCellAttribute::tCellAttribute(tString sName) : tCell(), m_Name() {
+	tCellAttribute::tCellAttribute(tString sName) : tCell(), m_Name(sName) {
 		Type(tTypeItem::t_Attribute);
 	}
 

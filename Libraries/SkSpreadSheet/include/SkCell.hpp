@@ -19,10 +19,10 @@ namespace SkSpreadSheet {
     
     class tCellClass;
     class tCellClassAttribute;
-    // Class for extend extra value like cell (for array formula output rectangle)
+    // Optional extra payload attached to a cell (commentary). Spill bounds live on SpillRange.
     class tCellExtend : public tClass {
         protected:
-            //! Valid flag for array formula output rectangle.
+            //! Optional cell commentary.
           tString m_Commentary;
         public:
             /// @brief      Constructor for tCellExtend.
@@ -37,7 +37,7 @@ namespace SkSpreadSheet {
             
 
 
-            // Json (override tClass — array formula output rect under key "afo")
+            // Json (override tClass — extra payload under cell key "extend")
             void Json(rapidjson::Writer<rapidjson::StringBuffer>* sWriter);
             void Json(const rapidjson::Value& sValue);
     };
@@ -65,7 +65,7 @@ namespace SkSpreadSheet {
             //! To determine the calculation path (See SkCalculationPath)
             tAllocatorRef   m_CalculationPath;
 
-            //! When set (Excel CSE / dynamic array <f ref="...">), matrix spill is clamped to this rect (matches Excel output area).
+            //! Optional allocator ref to tCellExtend (commentary and other extra cell data). 0 if unused.
             tAllocatorRef m_CellExtend;
         public:
             /// @brief      Constructor for tCell.

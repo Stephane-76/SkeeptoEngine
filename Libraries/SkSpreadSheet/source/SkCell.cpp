@@ -2623,7 +2623,9 @@ after_left_curly:
 	tCellAttribute* tCell::CellAttribute(tString sName) const {
 		if (m_Value.Type() == tVariantType::t_class) {
 			tCellClassAttribute* wCellClassAttribute = dynamic_cast<tCellClassAttribute*>(m_Value.Class());
-			return(wCellClassAttribute->CellAttribute(sName));
+			if (wCellClassAttribute != nullptr) {
+				return(wCellClassAttribute->CellAttribute(sName));
+			}
 		}
 		return(nullptr);
 	}
@@ -3447,7 +3449,7 @@ after_left_curly:
                 }
             }
         }
-        // CellExtend: pass whole cell JSON — tCellExtend::Json reads member "afo" (not the raw array alone).
+        // CellExtend: pass the whole cell JSON so tCellExtend::Json can read "extend".
         if (sValue.HasMember("extend")) {
             if (m_CellExtend == 0) {
                 m_CellExtend = ColRowCellRange()->AllocCellExtend();

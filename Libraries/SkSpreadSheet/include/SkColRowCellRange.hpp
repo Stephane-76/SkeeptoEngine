@@ -116,16 +116,16 @@ namespace SkSpreadSheet {
         //! Allocator for Col (SkColRow).
         tAllocatorColRow		 m_AllocatorCol;
 
-        //! Allocator for row (tCell).
+        //! Allocator for grid cells (tCell).
         tAllocatorCell          m_AllocatorCell;
         
-        //! Allocator for row (tRange).
+        //! Allocator for ranges (tRange).
         tAllocatorRange		    m_AllocatorRange;
 
-        //! Allocator for Cell (tCell).
+        //! Allocator for widget property cells (tCellAttribute).
         tAllocatorCellAttribute  m_AllocatorCellAttribute;
         
-        //! Extend Cell
+        //! Allocator for optional extra cell payload (tCellExtend).
         tAllocatorCellExtend     m_AllocatorCellExtend;
 
         //! Sparse array of index on m_AllocatorRow.

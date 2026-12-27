@@ -17,8 +17,8 @@ namespace SkSpreadSheet {
         tCellAttribute();
         
         /// @brief Constructor with name
-        /// @param[in] m_Name tString
-        tCellAttribute(tString m_Name);
+        /// @param[in] sName tString
+        tCellAttribute(tString sName);
 
         /// @brief Copy constructor
         /// @param[in] sCellAttribute const tCellAttribute&
@@ -39,9 +39,8 @@ namespace SkSpreadSheet {
         
         /// @brief        Writer Json.
         /// @param[in]    sWriter Writer<StringBuffer>*
-        /// @param[in]  sFormatApi tFormatApi
-        /// @param[in]    sValue R1C1 for paste
-        /// @param{in]    tPoint* sDiff (for copy diff)
+        /// @param[in]    sR1C1 tBool
+        /// @param[in]    sDiff tPoint* (for copy diff)
         void Json(Writer<StringBuffer>* sWriter,tBool sR1C1 = false,tPoint* sDiff = nullptr) override;
         
         /// @brief Operator < for sorting
@@ -55,8 +54,10 @@ namespace SkSpreadSheet {
         tString Debug();
 #endif
         
-        /// @brief Integrity check (no-op unless compiled with checksp; matches tCell::Check gating).
+#ifdef checksp
+        /// @brief Integrity check.
         void Check();
+#endif
     };
 
     typedef vector<tCellAttribute*> tVectorCellAttribute;
