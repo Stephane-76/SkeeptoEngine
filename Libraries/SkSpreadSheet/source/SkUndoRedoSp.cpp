@@ -3390,7 +3390,14 @@ void UndoWriteSheetSh(Writer<StringBuffer>* sWriter, const tSharedString& sSheet
                m_Format=wFormatApi->CellFormat(wSourceCss);
                tString wJson=wFormatApi->Format2Json(wSourceCss);
                 // Apply if number ============================================
+                // tCellUnit stores a class; JsonView formats the inner magnitude.
                 tVariant wVariant=wCell->Value();
+                if (wVariant.IsClass() && (wVariant.Class() != nullptr)) {
+                    tVariant* wInner = wVariant.Class()->Value();
+                    if (wInner != nullptr) {
+                        wVariant = *wInner;
+                    }
+                }
                 if ((wVariant.IsInt()) || (wVariant.IsDouble()) || (wVariant.IsNull()) ) {
                     tBool wOk=false;
                     rapidjson::Document document;

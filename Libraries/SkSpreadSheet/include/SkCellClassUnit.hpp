@@ -91,6 +91,23 @@ namespace SkSpreadSheet {
         /// @param[in]  sClassUnit& tClassUnit
         /// @return     tBool
         tBool IsSameFamily(tClassUnit& sClassUnit);
+
+        /// @brief      True when a previous unit operation was incompatible.
+        tBool Error() const;
+
+        /// @brief      Numerator unit (or the only unit).
+        const tClassUnit& UnitClass() const;
+
+        /// @brief      Denominator unit, empty when the quantity is not a quotient.
+        const tClassUnit& UnitClassFrac() const;
+
+        /// @brief      Magnitude used by MIN/MAX: SI for L/M/T, raw scalar for money.
+        /// @param[out] sOut comparable magnitude
+        /// @return     false when the payload is not numeric
+        tBool MagnitudeForCompare(tDouble* sOut) const;
+
+        /// @brief      True when two quantities can be ordered (same dimension).
+        tBool CompatibleForCompare(const tCellClassUnit& sOther) const;
         
         /// @brief      + operator
         /// @return     tVariant

@@ -210,7 +210,7 @@ void TestSkCellClass::TestCalculate() {
 
     m_Api->UndoCellValue("A2", "=A1/B1");
     DebugUnit("A2");
-    CPPUNIT_ASSERT_MESSAGE("CellCalculate A2", Str("A2")  == "A2:(A1/B1)=0.50 €/$");
+    CPPUNIT_ASSERT_MESSAGE("CellCalculate A2", Str("A2")  == "A2:(A1/B1)=#UNIT");
     
  
     // Divide Same Unit Return variant without CellClassUnit

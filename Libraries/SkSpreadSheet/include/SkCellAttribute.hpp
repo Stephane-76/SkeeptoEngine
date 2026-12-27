@@ -12,6 +12,11 @@ namespace SkSpreadSheet {
     class alignas(SkAlign) tCellAttribute : public tCell {
     private:
         tSharedString			m_Name;
+        // Host cell allocator ref is stored in tItem::m_RowAllocatorRef.
+        // A dedicated field would grow every attribute by one tAllocatorRef
+        // plus alignment padding. m_RowAllocatorRef is unused as a row ref
+        // because Row()/RowIndex() resolve through Host().
+        // tAllocatorRef			m_HostCellRef;
     public:
         /// @brief Constructor
         tCellAttribute();
@@ -31,6 +36,16 @@ namespace SkSpreadSheet {
         /// @brief Get name
         /// @return tString
         tString Name();
+
+        /// @brief Bind this attribute to its host grid cell.
+        ///        Stores the host cell allocator ref in m_RowAllocatorRef.
+        /// @param[in] sHost tCell*
+        void Host(tCell* sHost);
+
+        /// @brief Return the host grid cell, or nullptr if unbound.
+        ///        Reads the host cell allocator ref from m_RowAllocatorRef.
+        /// @return tCell*
+        tCell* Host() const;
 
         /// @brief Return reference of cell like A1.coucou
         /// @param[in] sSheetName tBool

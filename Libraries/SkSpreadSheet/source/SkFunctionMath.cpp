@@ -13,6 +13,7 @@
 #include <vector>
 #include "../include/SkFunctionMath.hpp"
 #include "../include/SkColRowCellRange.hpp"
+#include "../include/SkCellClassUnit.hpp"
 
 namespace SkSpreadSheet {
 
@@ -78,6 +79,71 @@ namespace SkSpreadSheet {
 		}
 		ioSum = ioSum + sAddend;
 		return !ioSum.IsError();
+	}
+
+	static tCellClassUnit* CellUnitFromVariant(const tVariant& sVal) {
+		if ((sVal.Type() != tVariantType::t_class) || (sVal.Class() == nullptr)) {
+			return nullptr;
+		}
+		return dynamic_cast<tCellClassUnit*>(sVal.Class());
+	}
+
+	// Keep tCellUnit on the variant. StackElemToVariant unwraps the magnitude.
+	static tBool CellOrRangeCalculable(const tStackElem& sArg, tVariant& sOut) {
+		if (sArg.Type() == tStackType::t_Cell) {
+			tCell* wCell = sArg.Cell();
+			if (wCell != nullptr) {
+				sOut = wCell->CalculableValue();
+				return true;
+			}
+			return false;
+		}
+		if (sArg.Type() == tStackType::t_Range) {
+			tRange* wRange = sArg.Range();
+			if (wRange != nullptr) {
+				tCell* wCell = wRange->EnsureCell();
+				if (wCell != nullptr) {
+					sOut = wCell->CalculableValue();
+					return true;
+				}
+			}
+			return false;
+		}
+		return false;
+	}
+
+	static tBool ExtremeIsBetter(const tVariant& sCandidate, const tVariant& sCurrent,
+	                             tBool sMax, tBool& sError) {
+		tCellClassUnit* wCandUnit = CellUnitFromVariant(sCandidate);
+		tCellClassUnit* wCurUnit = CellUnitFromVariant(sCurrent);
+		if ((wCandUnit != nullptr) || (wCurUnit != nullptr)) {
+			tDouble wCandKey = 0.0;
+			tDouble wCurKey = 0.0;
+			if ((wCandUnit != nullptr) && (wCurUnit != nullptr)) {
+				if (!wCandUnit->CompatibleForCompare(*wCurUnit)
+					|| !wCandUnit->MagnitudeForCompare(&wCandKey)
+					|| !wCurUnit->MagnitudeForCompare(&wCurKey)) {
+					sError = true;
+					return false;
+				}
+			} else if (wCandUnit != nullptr) {
+				if (!wCandUnit->MagnitudeForCompare(&wCandKey)
+					|| !(sCurrent.IsNumeric() || sCurrent.IsNull())) {
+					sError = true;
+					return false;
+				}
+				wCurKey = sCurrent.Numeric();
+			} else {
+				if (!wCurUnit->MagnitudeForCompare(&wCurKey)
+					|| !(sCandidate.IsNumeric() || sCandidate.IsNull())) {
+					sError = true;
+					return false;
+				}
+				wCandKey = sCandidate.Numeric();
+			}
+			return sMax ? (wCandKey > wCurKey) : (wCandKey < wCurKey);
+		}
+		return sMax ? (sCandidate > sCurrent) : (sCandidate < sCurrent);
 	}
 
 	// SUM of a range. Plain ints and doubles stay in locals so a million-cell
@@ -159,6 +225,13 @@ namespace SkSpreadSheet {
 				wOk = false;
 				return false;
 			}
+			// A unit (or other non-number) result must not be overwritten by the
+			// trailing int/double flush: SUM of only tCellUnit cells used to become 0.
+			if ((ioSum.Type() != tVariantType::t_int) && (ioSum.Type() != tVariantType::t_double)
+				&& (ioSum.Type() != tVariantType::t_null)) {
+				wIntMode = false;
+				wDoubleMode = false;
+			}
 			return true;
 		});
 		if (!wOk) {
@@ -236,8 +309,13 @@ namespace SkSpreadSheet {
 				wExtreme.SetDouble(wDouble);
 				wDoubleMode = false;
 			}
-			if (sMax ? (wVal > wExtreme) : (wVal < wExtreme)) {
+			tBool wError = false;
+			if (ExtremeIsBetter(wVal, wExtreme, sMax, wError)) {
 				wExtreme = wVal;
+			}
+			if (wError) {
+				wExtreme.SetError(tClassError(tTypeError::t_value, ""));
+				return false;
 			}
 			return true;
 		});
@@ -363,7 +441,7 @@ namespace SkSpreadSheet {
 					continue;
 				}
 				tVariant wArgVal;
-				if (!StackElemToVariant(wArg, wArgVal)) continue;
+				if (!CellOrRangeCalculable(wArg, wArgVal) && !StackElemToVariant(wArg, wArgVal)) continue;
 				if (!SumAccumulate(wValue, wArgVal)) {
 					return(tStackElem(wValue));
 				}
@@ -407,11 +485,24 @@ namespace SkSpreadSheet {
                         } else if (wVal.IsInt()) {
                             wSum += static_cast<tDouble>(wVal.Int());
                             wRangeCount++;
+                        } else if (CellUnitFromVariant(wVal) != nullptr) {
+                            if (wRangeCount == 0) {
+                                wRangeSum = wVal;
+                            } else if (!SumAccumulate(wRangeSum, wVal)) {
+                                wError = true;
+                                return false;
+                            }
+                            wRangeCount++;
                         }
                         return true;
                     });
-                    if (!wError) {
+                    if (!wError && (CellUnitFromVariant(wRangeSum) == nullptr)) {
                         wRangeSum.SetDouble(wSum);
+                    } else if (!wError && (wSum != 0.0)) {
+                        tVariant wNumeric(wSum);
+                        if (!SumAccumulate(wRangeSum, wNumeric)) {
+                            wError = true;
+                        }
                     }
                 }
                 if (wError) {
@@ -426,18 +517,28 @@ namespace SkSpreadSheet {
                     for (tIndex c = 0; c < wArray->Cols(); ++c) {
                         const tVariant& wArgVal = wArray->At(r, c);
                         if (wArgVal.IsError()) return(tStackElem(wArgVal));
-                        if (wArgVal.IsDouble() || wArgVal.IsInt()) {
-                            wValue = wValue + wArgVal;
+                        if (wArgVal.IsDouble() || wArgVal.IsInt()
+                            || (CellUnitFromVariant(wArgVal) != nullptr)) {
+                            if (wNb == 0) {
+                                wValue = wArgVal;
+                            } else if (!SumAccumulate(wValue, wArgVal)) {
+                                return(tStackElem(wValue));
+                            }
                             wNb++;
                         }
                     }
                 }
             } else {
                 tVariant wArgVal;
-                if (!StackElemToVariant(wArg, wArgVal)) continue;
+                if (!CellOrRangeCalculable(wArg, wArgVal) && !StackElemToVariant(wArg, wArgVal)) continue;
                 if (wArgVal.IsError()) return(tStackElem(tVariant(wArgVal)));
-                if (wArgVal.IsDouble() || wArgVal.IsInt()) {
-                    wValue = wValue + wArgVal;
+                if (wArgVal.IsDouble() || wArgVal.IsInt()
+                    || (CellUnitFromVariant(wArgVal) != nullptr)) {
+                    if (wNb == 0) {
+                        wValue = wArgVal;
+                    } else if (!SumAccumulate(wValue, wArgVal)) {
+                        return(tStackElem(wValue));
+                    }
                     wNb++;
                 }
             }
@@ -2406,7 +2507,14 @@ namespace SkSpreadSheet {
 				if (wRange != nullptr) {
 					tVariant wMinVal = AccumulateExtremeRange(wRange, false);
 					if (wFirst) { wValue = wMinVal; wFirst = false; }
-					else if ((wMinVal.Type()!=tVariantType::t_null) && (wMinVal < wValue)) wValue = wMinVal;
+					else if (wMinVal.Type()!=tVariantType::t_null) {
+						tBool wError = false;
+						if (ExtremeIsBetter(wMinVal, wValue, false, wError)) wValue = wMinVal;
+						if (wError) {
+							wValue.SetError(tClassError(tTypeError::t_value, ""));
+							return(tStackElem(wValue));
+						}
+					}
 				}
 			} else if (wArg.Type() == tStackType::t_Array) {
 				tVariantArray* wArray = wArg.Array();
@@ -2416,14 +2524,28 @@ namespace SkSpreadSheet {
 						const tVariant& wArgVal = wArray->At(r, c);
 						if (wArgVal.IsError()) continue;
 						if (wFirst) { wValue = wArgVal; wFirst = false; }
-						else if ((wArgVal.Type()!=tVariantType::t_null) && (wArgVal < wValue)) wValue = wArgVal;
+						else if (wArgVal.Type()!=tVariantType::t_null) {
+							tBool wError = false;
+							if (ExtremeIsBetter(wArgVal, wValue, false, wError)) wValue = wArgVal;
+							if (wError) {
+								wValue.SetError(tClassError(tTypeError::t_value, ""));
+								return(tStackElem(wValue));
+							}
+						}
 					}
 				}
 			} else {
 				tVariant wArgVal;
-				if (StackElemToVariant(wArg, wArgVal) && !wArgVal.IsError()) {
+				if ((CellOrRangeCalculable(wArg, wArgVal) || StackElemToVariant(wArg, wArgVal)) && !wArgVal.IsError()) {
 					if (wFirst) { wValue = wArgVal; wFirst = false; }
-					else if ((wArgVal.Type()!=tVariantType::t_null) && (wArgVal < wValue)) wValue = wArgVal;
+					else if (wArgVal.Type()!=tVariantType::t_null) {
+						tBool wError = false;
+						if (ExtremeIsBetter(wArgVal, wValue, false, wError)) wValue = wArgVal;
+						if (wError) {
+							wValue.SetError(tClassError(tTypeError::t_value, ""));
+							return(tStackElem(wValue));
+						}
+					}
 				}
 			}
 		}
@@ -2464,7 +2586,14 @@ namespace SkSpreadSheet {
 				if (wRange != nullptr) {
 					tVariant wMaxVal = AccumulateExtremeRange(wRange, true);
 					if (wFirst) { wValue = wMaxVal; wFirst = false; }
-					else if ((wMaxVal.Type()!=tVariantType::t_null) && (wMaxVal > wValue)) wValue = wMaxVal;
+					else if (wMaxVal.Type()!=tVariantType::t_null) {
+						tBool wError = false;
+						if (ExtremeIsBetter(wMaxVal, wValue, true, wError)) wValue = wMaxVal;
+						if (wError) {
+							wValue.SetError(tClassError(tTypeError::t_value, ""));
+							return(tStackElem(wValue));
+						}
+					}
 				}
 			} else if (wArg.Type() == tStackType::t_Array) {
 				tVariantArray* wArray = wArg.Array();
@@ -2474,14 +2603,28 @@ namespace SkSpreadSheet {
 						const tVariant& wArgVal = wArray->At(r, c);
 						if (wArgVal.IsError()) continue;
 						if (wFirst) { wValue = wArgVal; wFirst = false; }
-						else if ((wArgVal.Type()!=tVariantType::t_null) && (wArgVal > wValue)) wValue = wArgVal;
+						else if (wArgVal.Type()!=tVariantType::t_null) {
+							tBool wError = false;
+							if (ExtremeIsBetter(wArgVal, wValue, true, wError)) wValue = wArgVal;
+							if (wError) {
+								wValue.SetError(tClassError(tTypeError::t_value, ""));
+								return(tStackElem(wValue));
+							}
+						}
 					}
 				}
 			} else {
 				tVariant wArgVal;
-				if (StackElemToVariant(wArg, wArgVal) && !wArgVal.IsError()) {
+				if ((CellOrRangeCalculable(wArg, wArgVal) || StackElemToVariant(wArg, wArgVal)) && !wArgVal.IsError()) {
 					if (wFirst) { wValue = wArgVal; wFirst = false; }
-					else if ((wArgVal.Type()!=tVariantType::t_null) && (wArgVal > wValue)) wValue = wArgVal;
+					else if (wArgVal.Type()!=tVariantType::t_null) {
+						tBool wError = false;
+						if (ExtremeIsBetter(wArgVal, wValue, true, wError)) wValue = wArgVal;
+						if (wError) {
+							wValue.SetError(tClassError(tTypeError::t_value, ""));
+							return(tStackElem(wValue));
+						}
+					}
 				}
 			}
 		}
@@ -3022,8 +3165,25 @@ namespace SkSpreadSheet {
         // Process arguments in reverse order (first argument was last on stack)
         for (auto it = wArgs.rbegin(); it != wArgs.rend(); ++it) {
             tStackElem& wArg = *it;
-            // Variant or Range
-            if (StackElemToVariant(wArg, wValue)) {
+            if (!CellOrRangeCalculable(wArg, wValue) && !StackElemToVariant(wArg, wValue)) {
+                wValue.SetError(tClassError(tTypeError::t_arg,""));
+                return(tStackElem(wValue));
+            }
+            tCellClassUnit* wUnit = CellUnitFromVariant(wValue);
+            if (wUnit != nullptr) {
+                tCellClassUnit wAbs(*wUnit);
+                tVariant* wInner = wAbs.Value();
+                if ((wInner == nullptr) || !(wInner->IsDouble() || wInner->IsInt())) {
+                    wValue.SetError(tClassError(tTypeError::t_arg,""));
+                } else {
+                    if (wInner->IsInt() && (wInner->Int() < 0)) {
+                        wInner->SetInt(wInner->Int() * -1);
+                    } else if (wInner->IsDouble() && (wInner->Double() < 0.0)) {
+                        wInner->SetDouble(wInner->Double() * -1.0);
+                    }
+                    wValue = tVariant(&wAbs);
+                }
+            } else {
                 switch (wValue.Type()) {
                     case tVariantType::t_null : {
                         // Excel: blank cell → 0.
@@ -3043,10 +3203,7 @@ namespace SkSpreadSheet {
                         break;
                     }
                 }
-            } else {
-                wValue.SetError(tClassError(tTypeError::t_arg,""));
             }
-            // Clean up handled automatically (no delete needed)
         }
         return(tStackElem(wValue));
     };

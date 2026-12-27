@@ -4,8 +4,81 @@
 #include "../include/SkTools.hpp"
 #include <SkApplication.hpp>
 #include "../include/SkUndoRedoJsonCallBack.hpp"
+#include <algorithm>
 #include <cctype>
 namespace SkSpreadSheet {
+
+	tBool TryCoerceStringToDateVariant(tString sValue, tVariant& sOut) {
+		if (sValue.empty()) {
+			return(false);
+		}
+		// Never coerce bool wire values — Check/Switch calculable scalars.
+		if (sValue == "true" || sValue == "false"
+			|| sValue == "TRUE" || sValue == "FALSE"
+			|| sValue == "1" || sValue == "0") {
+			return(false);
+		}
+
+		auto wTryUsDate = [&](tString sCandidate) -> tBool {
+			// UsDate() leaves 1900-01-01 when the text is not MM-DD-YYYY.
+			// That default still passes a year/month/day check, so "ALLEZ" was stored as 01-01-1900.
+			const tSize wSpace = sCandidate.find(' ');
+			const tString wDate = (wSpace == tString::npos) ? sCandidate : sCandidate.substr(0, wSpace);
+			const tSize wDash1 = wDate.find('-');
+			if (wDash1 == tString::npos || wDash1 == 0) {
+				return(false);
+			}
+			const tSize wDash2 = wDate.find('-', wDash1 + 1);
+			if (wDash2 == tString::npos || wDash2 + 1 >= wDate.size()) {
+				return(false);
+			}
+			if (wDate.find('-', wDash2 + 1) != tString::npos) {
+				return(false);
+			}
+			tClassDate wUsDate;
+			wUsDate.UsDate(sCandidate);
+			tString wRoundTrip = wUsDate.UsDate();
+			const tSize wRoundSpace = wRoundTrip.find(' ');
+			if (wRoundSpace != tString::npos) {
+				wRoundTrip = wRoundTrip.substr(0, wRoundSpace);
+			}
+			if (wRoundTrip != wDate) {
+				return(false);
+			}
+			// Round-trip already rejected text that is not a real date.
+			if (wUsDate.IsExcelDate()) {
+				sOut.SetDate(wUsDate.Value());
+				return(true);
+			}
+			return(false);
+		};
+
+		if (wTryUsDate(sValue)) {
+			return(true);
+		}
+
+		tString wNormalized = sValue;
+		std::replace(wNormalized.begin(), wNormalized.end(), '/', '-');
+		if (wNormalized != sValue && wTryUsDate(wNormalized)) {
+			return(true);
+		}
+
+		tVariant wParsed;
+		wParsed.Parse(sValue);
+		if (wParsed.IsDate() && tClassDate(wParsed.Date()).IsExcelDate()) {
+			sOut = wParsed;
+			return(true);
+		}
+		if (wNormalized != sValue) {
+			wParsed.Parse(wNormalized);
+			if (wParsed.IsDate() && tClassDate(wParsed.Date()).IsExcelDate()) {
+				sOut = wParsed;
+				return(true);
+			}
+		}
+		return(false);
+	}
+
 
 	tString Base10ToAlpha(tIndex sValue) {
 		tString wReturn = "";

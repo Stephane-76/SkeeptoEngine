@@ -4,6 +4,7 @@
 #include "../include/SkItem.hpp"
 #include "../include/SkSheet.hpp"
 #include "../include/SkColRowCellRange.hpp"
+#include "../include/SkCellAttribute.hpp"
 
 #define _debugdependant
 
@@ -116,9 +117,26 @@ namespace SkSpreadSheet {
     void tItem::SetCFCF() { if (!IsCFCF()) m_Extension.Set(t_CFCF); }
     void tItem::RemoveCFCF() { if (IsCFCF()) m_Extension.Clear(t_CFCF); }
 
-    tAllocatorRef tItem::RowAllocatorRef() { return(m_RowAllocatorRef); }
+    tAllocatorRef tItem::RowAllocatorRef() {
+        // Attribute m_RowAllocatorRef is the host cell ref. Return the host row ref.
+        if (Type() == tTypeItem::t_Attribute) {
+            if (tCell* wHost = static_cast<tCellAttribute*>(this)->Host()) {
+                return wHost->RowAllocatorRef();
+            }
+            return 0;
+        }
+        return(m_RowAllocatorRef);
+    }
 
-    tAllocatorRef tItem::ColAllocatorRef() { return(m_ColAllocatorRef); }
+    tAllocatorRef tItem::ColAllocatorRef() {
+        if (Type() == tTypeItem::t_Attribute) {
+            if (tCell* wHost = static_cast<tCellAttribute*>(this)->Host()) {
+                return wHost->ColAllocatorRef();
+            }
+            return 0;
+        }
+        return(m_ColAllocatorRef);
+    }
 
     tAllocatorRef tItem::ColRowCellRangeRef() { return(m_ColRowCellRangeRef); }
 
@@ -170,6 +188,11 @@ namespace SkSpreadSheet {
     }
 
     void tItem::Rooted(tItem* sItem) {
+        // Attributes follow the host cell. Do not copy a stale row/col snapshot.
+        if ((sItem != nullptr) && (Type() == tTypeItem::t_Attribute) && (sItem->Type() == tTypeItem::t_Cell)) {
+            static_cast<tCellAttribute*>(this)->Host(sItem->Cell());
+            return;
+        }
         m_RowAllocatorRef = sItem->m_RowAllocatorRef;
         m_ColAllocatorRef = sItem->m_ColAllocatorRef;
         m_ColRowCellRangeRef = sItem->m_ColRowCellRangeRef; 

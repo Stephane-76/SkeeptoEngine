@@ -691,8 +691,8 @@ static void RootRelocatedCell(tColRowCellRange* sGrid, tIndex sRow, tIndex sCol,
     }
     sCell->SetColRow(sGrid->RowAllocatorRef(sRow), sGrid->ColAllocatorRef(sCol));
     if (tCellClassAttribute* wCellClass = sCell->ClassAttribute()) {
+        // Host cell keeps the same allocator slot. Attributes follow Host().
         wCellClass->CellRootRef(sGrid, sRow, sCol);
-        wCellClass->Rooted(sCell);
     }
 }
 
@@ -1812,7 +1812,7 @@ static void AssignInsertColRowCss(tWorkBook* sWorkBook, tColRow* sColRow, tForma
     
 		// 6 Move cells
 		m_Cell2D.Insert(sRow, sSize);
-        // m_Cell2D.Insert shifts slots without updating tCell / ClassAttribute roots.
+        // m_Cell2D.Insert shifts slots without updating tCell row/col refs.
         RelocateOccupiedCellsFrom(this, m_Cell2D, sRow + sSize);
 
         // 7 copy Format + row height
@@ -2576,7 +2576,7 @@ static void AssignInsertColRowCss(tWorkBook* sWorkBook, tColRow* sColRow, tForma
         }
         m_Rows.Erase(sRow, sSize);
         m_Cell2D.Erase(sRow, sSize);
-        // m_Cell2D.Erase shifts slots without updating tCell / ClassAttribute roots.
+        // m_Cell2D.Erase shifts slots without updating tCell row/col refs.
         RelocateOccupiedCellsFrom(this, m_Cell2D, sRow);
     }
 
@@ -2847,7 +2847,7 @@ static void AssignInsertColRowCss(tWorkBook* sWorkBook, tColRow* sColRow, tForma
         const tRect wRectInsert = GetRectDeleteAreaCol(sCol, sSize);
 		// insert Col
         DoInsertCol(sCol, sSize,sSaveSelectErase);
-        // Insert shifts refs without updating tCell / ClassAttribute roots.
+        // Insert shifts refs without updating tCell row/col refs.
         RelocateOccupiedCellsFrom(this, m_Cell2D, 0);
 
         sSaveSelectErase->AttachRangeToColRow();

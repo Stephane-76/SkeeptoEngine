@@ -68,6 +68,13 @@ namespace SkSpreadSheet {
 
     tBool ParseCell(tString sRef, tIndex& sRow, tIndex& sCol);
 
+	/// @brief		Try to store a date scalar from wire UsDate or locale text.
+	///				Leaves bool wire values ("true"/"false"/"1"/"0") unchanged.
+	/// @param[in]	sValue text such as "12-31-2026" or "31/12/2026"
+	/// @param[out]	sOut date variant when the text is a real Excel date
+	/// @return		true if sOut was set to a date
+	tBool TryCoerceStringToDateVariant(tString sValue, tVariant& sOut);
+
     class tTempoPoint;
 	//=========================================================================
 	//! Point (Cell coordinate)

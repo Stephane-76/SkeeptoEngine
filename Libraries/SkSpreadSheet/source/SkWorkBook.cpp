@@ -10,6 +10,7 @@
 #include "../include/SkRangeData.hpp"
 #include "../include/SkCellClassAttribute.hpp"
 #include "../include/SkCellClass.hpp"
+#include "../include/SkCellClassUnit.hpp"
 #include "../include/SkCalculationPath.hpp"
 #include <SkLocale.hpp>
 #include <set>
@@ -504,17 +505,31 @@ namespace SkSpreadSheet {
 #ifdef debugformat
         cout << "tWorkBook::CellFormatString Cell(" << sCell->StrRef() << ")" << sCell->Value() << endl;
 #endif
+        // Unit error replaces the displayed magnitude, same as #DIV/0!.
+        if ((sCell != nullptr) && sCell->Value().IsClass() && (sCell->Value().Class() != nullptr)) {
+            tCellClassUnit* wUnit = dynamic_cast<tCellClassUnit*>(sCell->Value().Class());
+            if ((wUnit != nullptr) && wUnit->Error()) {
+                return("#UNIT");
+            }
+        }
         tFormatApi* wFormatApi=FormatApi();
         tString wFormatStringStr="";
         if (wFormatApi!=nullptr) {
-            wFormatStringStr=wFormatApi->CellFormatString(sCell->Css(),&sCell->Value());
+            // Class cells (tCellUnit) display the inner magnitude, same as JsonView.
+            tVariant* wDisplay = &sCell->Value();
+            tVariant wInnerCopy;
+            if (sCell->Value().IsClass() && (sCell->Value().Class() != nullptr)) {
+                tVariant* wInner = sCell->Value().Class()->Value();
+                if (wInner != nullptr) {
+                    wInnerCopy = *wInner;
+                    wDisplay = &wInnerCopy;
+                }
+            }
+            wFormatStringStr=wFormatApi->CellFormatString(sCell->Css(), wDisplay);
 #ifdef debugformat
             cout << "tWorkBook::CellFormatString =" << wFormatStringStr << endl;
 #endif
-            // Intercept Unit --> future to do
-            //tCellClassUnit* wCellClassUnit;
             if (sCell->Class()!=nullptr) {
-                //wCellClassUnit=dynamic_cast<tCellClassUnit*>(sCell->Class());
                 return(wFormatStringStr);
             }
             // Intercept Money

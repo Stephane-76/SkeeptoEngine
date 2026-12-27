@@ -5,6 +5,8 @@
 #include "../../../Libraries/SkSpreadSheet/include/SkCellClassUnit.hpp"
 #include "../../../Libraries/SkRoot/include/SkClassUnitContainer.hpp"
 
+#include <SkFormatRoot.hpp>
+#include <SkFormatCssApi.hpp>
 #include <SkUnit.hpp>
 
 #include <cppunit/extensions/HelperMacros.h>
@@ -28,6 +30,7 @@
 
 using namespace SkRoot;
 using namespace SkSpreadSheet;
+using namespace SkFormat;
 
 #ifndef __EMSCRIPTEN__
 namespace {
@@ -193,7 +196,7 @@ void TestSkCellClassUnit::TestAddSameMassNoErrorFlagInStr() {
     wLeft.Operator_plus(true, wVR);
     CPPUNIT_ASSERT_DOUBLES_EQUAL(5.0, wLeft.Value()->Double(), 1e-9);
     tString wStr = wLeft.Str();
-    CPPUNIT_ASSERT(wStr.find("Error") == tString::npos);
+    CPPUNIT_ASSERT(wStr.find("#UNIT") == tString::npos);
 }
 
 void TestSkCellClassUnit::TestAddDifferentFamiliesSetsErrorInStr() {
@@ -201,7 +204,7 @@ void TestSkCellClassUnit::TestAddDifferentFamiliesSetsErrorInStr() {
     tVariant wVR = VariantOwningCloneOfHeapCell(new tCellClassUnit(tVariant(2.0), tClassUnit(t_UnitLength::meter)));
     wLeft.Operator_plus(true, wVR);
     tString wStr = wLeft.Str();
-    CPPUNIT_ASSERT(wStr.find("Error") != tString::npos);
+    CPPUNIT_ASSERT(wStr.find("#UNIT") != tString::npos);
 }
 
 void TestSkCellClassUnit::TestAddSameCurrency() {
@@ -209,7 +212,7 @@ void TestSkCellClassUnit::TestAddSameCurrency() {
     tVariant wVR = VariantOwningCloneOfHeapCell(new tCellClassUnit(tVariant(20.0), tClassUnit(t_UnitMoney::eur)));
     wLeft.Operator_plus(true, wVR);
     CPPUNIT_ASSERT_DOUBLES_EQUAL(30.0, wLeft.Value()->Double(), 1e-9);
-    CPPUNIT_ASSERT(wLeft.Str().find("Error") == tString::npos);
+    CPPUNIT_ASSERT(wLeft.Str().find("#UNIT") == tString::npos);
 }
 
 void TestSkCellClassUnit::TestOperatorMinusSameKg() {
@@ -217,7 +220,7 @@ void TestSkCellClassUnit::TestOperatorMinusSameKg() {
     tVariant wVR = VariantOwningCloneOfHeapCell(new tCellClassUnit(tVariant(2.0), tClassUnit(t_UnitMass::kg)));
     wLeft.Operator_minus(true, wVR);
     CPPUNIT_ASSERT_DOUBLES_EQUAL(3.0, wLeft.Value()->Double(), 1e-9);
-    CPPUNIT_ASSERT(wLeft.Str().find("Error") == tString::npos);
+    CPPUNIT_ASSERT(wLeft.Str().find("#UNIT") == tString::npos);
 }
 
 void TestSkCellClassUnit::TestOperatorMultiplyKgByScalar() {
@@ -225,7 +228,7 @@ void TestSkCellClassUnit::TestOperatorMultiplyKgByScalar() {
     tVariant wScalar(3.0);
     wLeft.Operator_multiply(true, wScalar);
     CPPUNIT_ASSERT_DOUBLES_EQUAL(7.5, wLeft.Value()->Double(), 1e-9);
-    CPPUNIT_ASSERT(wLeft.Str().find("Error") == tString::npos);
+    CPPUNIT_ASSERT(wLeft.Str().find("#UNIT") == tString::npos);
 }
 
 void TestSkCellClassUnit::TestOperatorMultiplyMeterTimesMeter() {
@@ -233,7 +236,7 @@ void TestSkCellClassUnit::TestOperatorMultiplyMeterTimesMeter() {
     tVariant wVR = VariantOwningCloneOfHeapCell(new tCellClassUnit(tVariant(4.0), tClassUnit(t_UnitLength::meter)));
     wLeft.Operator_multiply(true, wVR);
     CPPUNIT_ASSERT_DOUBLES_EQUAL(12.0, wLeft.Value()->Double(), 1e-9);
-    CPPUNIT_ASSERT(wLeft.Str().find("Error") == tString::npos);
+    CPPUNIT_ASSERT(wLeft.Str().find("#UNIT") == tString::npos);
     CPPUNIT_ASSERT(wLeft.Str().find("m2") != tString::npos);
 }
 
@@ -243,7 +246,7 @@ void TestSkCellClassUnit::TestOperatorMultiply12mBy13m() {
     tVariant wVR = VariantOwningCloneOfHeapCell(new tCellClassUnit(tVariant(13.0), tClassUnit(t_UnitLength::meter)));
     wLeft.Operator_multiply(true, wVR);
     CPPUNIT_ASSERT_DOUBLES_EQUAL(156.0, wLeft.Value()->Double(), 1e-9);
-    CPPUNIT_ASSERT(wLeft.Str().find("Error") == tString::npos);
+    CPPUNIT_ASSERT(wLeft.Str().find("#UNIT") == tString::npos);
     CPPUNIT_ASSERT(wLeft.Str().find("m2") != tString::npos);
 }
 
@@ -253,7 +256,7 @@ void TestSkCellClassUnit::TestOperatorMultiplyCmTimesCmPreservesCmSquared() {
     tVariant wVR = VariantOwningCloneOfHeapCell(new tCellClassUnit(tVariant(2.0), tClassUnit(t_UnitLength::centimeter)));
     wLeft.Operator_multiply(true, wVR);
     CPPUNIT_ASSERT_DOUBLES_EQUAL(2.0, wLeft.Value()->Double(), 1e-9);
-    CPPUNIT_ASSERT(wLeft.Str().find("Error") == tString::npos);
+    CPPUNIT_ASSERT(wLeft.Str().find("#UNIT") == tString::npos);
     // Do not use find("m2")==npos: "cm2" contains the substring "m2". Match the spaced unit token from Str().
     CPPUNIT_ASSERT_MESSAGE(wLeft.Str().c_str(), wLeft.Str().find(" cm2") != tString::npos);
     CPPUNIT_ASSERT_MESSAGE(wLeft.Str().c_str(), wLeft.Str().find(" m2") == tString::npos);
@@ -266,7 +269,7 @@ void TestSkCellClassUnit::TestOperatorMultiplyMeterIntOperands156() {
         tVariant(static_cast<tInt>(13)), tClassUnit(t_UnitLength::meter)));
     wLeft.Operator_multiply(true, wVR);
     CPPUNIT_ASSERT_DOUBLES_EQUAL(156.0, wLeft.Value()->Double(), 1e-9);
-    CPPUNIT_ASSERT(wLeft.Str().find("Error") == tString::npos);
+    CPPUNIT_ASSERT(wLeft.Str().find("#UNIT") == tString::npos);
     CPPUNIT_ASSERT(wLeft.Str().find("m2") != tString::npos);
 }
 
@@ -276,7 +279,7 @@ void TestSkCellClassUnit::TestOperatorMultiplyMeterNullScalarsMarksError() {
     tCellClassUnit wLeft(wNull, tClassUnit(t_UnitLength::meter));
     tVariant wVR = VariantOwningCloneOfHeapCell(new tCellClassUnit(wNull, tClassUnit(t_UnitLength::meter)));
     wLeft.Operator_multiply(true, wVR);
-    CPPUNIT_ASSERT(wLeft.Str().find("Error") != tString::npos);
+    CPPUNIT_ASSERT(wLeft.Str().find("#UNIT") != tString::npos);
 }
 
 void TestSkCellClassUnit::TestSiAddMeterAndMillimeter() {
@@ -285,7 +288,7 @@ void TestSkCellClassUnit::TestSiAddMeterAndMillimeter() {
         new tCellClassUnit(tVariant(1000.0), tClassUnit(t_UnitLength::millimeter)));
     wLeft.Operator_plus(true, wVR);
     CPPUNIT_ASSERT_DOUBLES_EQUAL(2.0, wLeft.Value()->Double(), 1e-9);
-    CPPUNIT_ASSERT(wLeft.Str().find("Error") == tString::npos);
+    CPPUNIT_ASSERT(wLeft.Str().find("#UNIT") == tString::npos);
 }
 
 void TestSkCellClassUnit::TestSiMultiplyMeterTimesKilometer() {
@@ -294,7 +297,7 @@ void TestSkCellClassUnit::TestSiMultiplyMeterTimesKilometer() {
         new tCellClassUnit(tVariant(3.0), tClassUnit(t_UnitLength::kilometer)));
     wLeft.Operator_multiply(true, wVR);
     CPPUNIT_ASSERT_DOUBLES_EQUAL(6000.0, wLeft.Value()->Double(), 1e-6);
-    CPPUNIT_ASSERT(wLeft.Str().find("Error") == tString::npos);
+    CPPUNIT_ASSERT(wLeft.Str().find("#UNIT") == tString::npos);
     CPPUNIT_ASSERT(wLeft.Str().find("m2") != tString::npos);
 }
 
@@ -318,7 +321,7 @@ void TestSkCellClassUnit::TestSiCompoundAddVelocityMpsAndKmh() {
         tClassUnit(t_UnitTime::hour)));
     wLeft.Operator_plus(true, wVR);
     CPPUNIT_ASSERT_DOUBLES_EQUAL(1.0, wLeft.Value()->Double(), 1e-9);
-    CPPUNIT_ASSERT(wLeft.Str().find("Error") == tString::npos);
+    CPPUNIT_ASSERT(wLeft.Str().find("#UNIT") == tString::npos);
 }
 
 void TestSkCellClassUnit::TestSiCompoundMultiplyVelocityByTime() {
@@ -332,7 +335,7 @@ void TestSkCellClassUnit::TestSiCompoundMultiplyVelocityByTime() {
         tClassUnit()));
     wLeft.Operator_multiply(true, wVR);
     CPPUNIT_ASSERT_DOUBLES_EQUAL(20.0, wLeft.Value()->Double(), 1e-9);
-    CPPUNIT_ASSERT(wLeft.Str().find("Error") == tString::npos);
+    CPPUNIT_ASSERT(wLeft.Str().find("#UNIT") == tString::npos);
     CPPUNIT_ASSERT(wLeft.Str().find("m") != tString::npos);
 }
 
@@ -534,7 +537,7 @@ void TestSkCellClassUnit::TestSheetFormulaMultiply12mBy13m() {
     const tString wS3 = Str("I3");
     CPPUNIT_ASSERT_MESSAGE(wS3.c_str(), wS3.find("156") != tString::npos);
     CPPUNIT_ASSERT_MESSAGE(wS3.c_str(), wS3.find("m2") != tString::npos);
-    CPPUNIT_ASSERT_MESSAGE(wS3.c_str(), wS3.find("Error") == tString::npos);
+    CPPUNIT_ASSERT_MESSAGE(wS3.c_str(), wS3.find("#UNIT") == tString::npos);
 }
 
 void TestSkCellClassUnit::TestSheetFormulaDivideSameEurRatio() {
@@ -543,6 +546,87 @@ void TestSkCellClassUnit::TestSheetFormulaDivideSameEurRatio() {
     UndoCellClassUnitAtRef("H2", 4.0, tClassUnit(t_UnitMoney::eur));
     m_Api->UndoCellValue("H3", "=H1/H2");
     CPPUNIT_ASSERT_MESSAGE(Str("H3").c_str(), Str("H3") == "H3:(H1/H2)=3.00");
+}
+
+void TestSkCellClassUnit::TestAddDifferentCurrencyKeepsLeftValue() {
+    tCellClassUnit wLeft(tVariant(10.0), tClassUnit(t_UnitMoney::eur));
+    tVariant wVR = VariantOwningCloneOfHeapCell(new tCellClassUnit(tVariant(5.0), tClassUnit(t_UnitMoney::usd)));
+    wLeft.Operator_plus(true, wVR);
+    CPPUNIT_ASSERT(wLeft.Error());
+    CPPUNIT_ASSERT_DOUBLES_EQUAL(10.0, wLeft.Value()->Double(), 1e-9);
+    CPPUNIT_ASSERT(wLeft.Str().find("#UNIT") != tString::npos);
+}
+
+void TestSkCellClassUnit::TestDivideDifferentCurrencySetsError() {
+    tCellClassUnit wLeft(tVariant(10.0), tClassUnit(t_UnitMoney::eur));
+    tVariant wVR = VariantOwningCloneOfHeapCell(new tCellClassUnit(tVariant(2.0), tClassUnit(t_UnitMoney::usd)));
+    tVariant wOut = wLeft.Operator_divide(true, wVR);
+    CPPUNIT_ASSERT(wOut.IsClass());
+    auto* wUnit = dynamic_cast<tCellClassUnit*>(wOut.Class());
+    CPPUNIT_ASSERT(wUnit != nullptr);
+    CPPUNIT_ASSERT(wUnit->Error());
+    CPPUNIT_ASSERT(wUnit->Str().find("/") == tString::npos);
+}
+
+void TestSkCellClassUnit::TestSheetSumMasses() {
+    CPPUNIT_ASSERT(m_Api != nullptr);
+    UndoCellClassUnitAtRef("L1", 5.0, tClassUnit(t_UnitMass::kg));
+    UndoCellClassUnitAtRef("L2", 2.0, tClassUnit(t_UnitMass::kg));
+    m_Api->UndoCellValue("L3", "=SUM(L1:L2)");
+    CPPUNIT_ASSERT_MESSAGE(Str("L3").c_str(), Str("L3") == "L3:(SUM(L1:L2))=7.00 kg");
+}
+
+void TestSkCellClassUnit::TestSheetAverageLengths() {
+    CPPUNIT_ASSERT(m_Api != nullptr);
+    UndoCellClassUnitAtRef("M1", 4.0, tClassUnit(t_UnitLength::meter));
+    UndoCellClassUnitAtRef("M2", 5.0, tClassUnit(t_UnitLength::meter));
+    m_Api->UndoCellValue("M3", "=AVERAGE(M1:M2)");
+    CPPUNIT_ASSERT_MESSAGE(Str("M3").c_str(), Str("M3") == "M3:(AVERAGE(M1:M2))=4.50 m");
+}
+
+void TestSkCellClassUnit::TestSheetMinMaxMasses() {
+    CPPUNIT_ASSERT(m_Api != nullptr);
+    UndoCellClassUnitAtRef("N1", 9.0, tClassUnit(t_UnitMass::kg));
+    UndoCellClassUnitAtRef("N2", 3.0, tClassUnit(t_UnitMass::kg));
+    m_Api->UndoCellValue("N3", "=MIN(N1:N2)");
+    m_Api->UndoCellValue("N4", "=MAX(N1:N2)");
+    CPPUNIT_ASSERT_MESSAGE(Str("N3").c_str(), Str("N3") == "N3:(MIN(N1:N2))=3.00 kg");
+    CPPUNIT_ASSERT_MESSAGE(Str("N4").c_str(), Str("N4") == "N4:(MAX(N1:N2))=9.00 kg");
+}
+
+void TestSkCellClassUnit::TestSheetAbsKeepsUnit() {
+    CPPUNIT_ASSERT(m_Api != nullptr);
+    UndoCellClassUnitAtRef("O1", -2.0, tClassUnit(t_UnitLength::meter));
+    m_Api->UndoCellValue("O2", "=ABS(O1)");
+    CPPUNIT_ASSERT_MESSAGE(Str("O2").c_str(), Str("O2") == "O2:(ABS(O1))=2.00 m");
+}
+
+void TestSkCellClassUnit::TestSheetPrecisionOnUnit() {
+    CPPUNIT_ASSERT(m_Api != nullptr);
+    tApplication::Instance()->Locale("us");
+    tFormatRoot::Instance();
+    tFormatCssApi* wFormatApi = new tFormatCssApi();
+    m_Api->FormatApi(wFormatApi);
+
+    UndoCellClassUnitAtRef("P1", 12.5, tClassUnit(t_UnitLength::meter));
+    CPPUNIT_ASSERT(m_Api->UndoCellFormat("P1", "format-string :\"#,##0.00\";"));
+    tCell* wCell = m_Api->Cell("P1");
+    CPPUNIT_ASSERT(wCell != nullptr);
+
+    const tString wBefore = m_Api->ActiveWorkBook()->CellFormatString(wCell);
+    CPPUNIT_ASSERT_MESSAGE(wBefore.c_str(), wBefore == "12.50");
+
+    CPPUNIT_ASSERT(m_Api->UndoCellPrecision("P1", true));
+    const tString wAfterInc = m_Api->ActiveWorkBook()->CellFormatString(wCell);
+    CPPUNIT_ASSERT_MESSAGE(wAfterInc.c_str(), wAfterInc == "12.500");
+
+    CPPUNIT_ASSERT(m_Api->UndoCellPrecision("P1", false));
+    const tString wAfterDec = m_Api->ActiveWorkBook()->CellFormatString(wCell);
+    CPPUNIT_ASSERT_MESSAGE(wAfterDec.c_str(), wAfterDec == "12.50");
+
+    m_Api->FormatApi(nullptr);
+    delete wFormatApi;
+    DoneFormatRoot();
 }
 
 namespace SkTestSpreadSheet {

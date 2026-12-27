@@ -135,8 +135,8 @@ namespace SkSpreadSheet {
         /// @param[in]  sColRowCellRange tColRowCellRange*
 		void ClearFormulaVariant(tColRowCellRange* wColRowCellRange);
 
-        /// @brief      Place the attribute on the root
-        /// @param[in]  tCell* sCell
+        /// @brief      Bind every attribute to the host cell.
+        /// @param[in]  sCell tCell*
         /// @param[in]  sColRowCellRange tColRowCellRange*
         void Rooted(tCell* sCell, tColRowCellRange* sColRowCellRange);
         
@@ -240,8 +240,8 @@ namespace SkSpreadSheet {
         /// @return     tIndex
 		tIndex SheetIndice();
 
-		/// @brief      Copy col row and indice of ColRowCellRange to attribute.
-		/// @param[in]  sCell TCell*
+		/// @brief      Bind every attribute to this host cell.
+		/// @param[in]  sCell tCell*
 		void Rooted(tCell* sCell);
 
         /// @brief     Set RootCell

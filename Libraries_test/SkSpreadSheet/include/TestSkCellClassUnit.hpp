@@ -57,6 +57,13 @@ class TestSkCellClassUnit : public CPPUNIT_NS::TestFixture {
     CPPUNIT_TEST(TestSheetFormulaMultiplyMeterSquared);
     CPPUNIT_TEST(TestSheetFormulaMultiply12mBy13m);
     CPPUNIT_TEST(TestSheetFormulaDivideSameEurRatio);
+    CPPUNIT_TEST(TestAddDifferentCurrencyKeepsLeftValue);
+    CPPUNIT_TEST(TestDivideDifferentCurrencySetsError);
+    CPPUNIT_TEST(TestSheetSumMasses);
+    CPPUNIT_TEST(TestSheetAverageLengths);
+    CPPUNIT_TEST(TestSheetMinMaxMasses);
+    CPPUNIT_TEST(TestSheetAbsKeepsUnit);
+    CPPUNIT_TEST(TestSheetPrecisionOnUnit);
     CPPUNIT_TEST_SUITE_END();
 
 public:
@@ -111,6 +118,13 @@ private:
     void TestSheetFormulaMultiplyMeterSquared();
     void TestSheetFormulaMultiply12mBy13m();
     void TestSheetFormulaDivideSameEurRatio();
+    void TestAddDifferentCurrencyKeepsLeftValue();
+    void TestDivideDifferentCurrencySetsError();
+    void TestSheetSumMasses();
+    void TestSheetAverageLengths();
+    void TestSheetMinMaxMasses();
+    void TestSheetAbsKeepsUnit();
+    void TestSheetPrecisionOnUnit();
 };
 
 namespace SkTestSpreadSheet {

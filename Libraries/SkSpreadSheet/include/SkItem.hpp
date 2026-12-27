@@ -31,8 +31,10 @@ namespace SkSpreadSheet {
 		//! Allocator indice for SkTableAllocatorTable (Sheet) 
 		tAllocatorRef	m_ColRowCellRangeRef;
 		//! Row Index on AllocatorRow on tColRowCellRange (See m_AllocatorRow in tColRowCellRange[m_IndiceAllocator])
+		//! For tCellAttribute this field stores the host grid cell allocator ref, not a row ref.
 		tAllocatorRef	m_RowAllocatorRef;
 		//! Col Index on AllocatorCol on tColRowCellRange (See m_AllocatorCol in tColRowCellRange[m_IndiceAllocator])
+		//! Unused by tCellAttribute: Col()/ColIndex() resolve through Host().
 		tAllocatorRef	m_ColAllocatorRef;							
 	public:
 		typedef  tClassVectorContainer<tCell> tContainerCell;
@@ -203,9 +205,11 @@ namespace SkSpreadSheet {
 	        
 		// Row and Col Allocator Ref ==============================================
         /// @brief      Return Row Allocator Ref.
+        ///             For tCellAttribute this is the host row ref, not m_RowAllocatorRef.
         /// @return     tAllocatorRef
         tAllocatorRef RowAllocatorRef();
         /// @brief      Return Col Allocator Ref.
+        ///             For tCellAttribute this is the host col ref.
         /// @return     tAllocatorRef
 
         tAllocatorRef ColAllocatorRef();
@@ -251,7 +255,7 @@ namespace SkSpreadSheet {
 		/// @return     tWorkBook* 
 		tWorkBook* WorkBook();
 
-		/// @brief      Copy col row and indice of ColRowCellRange to attribute.
+		/// @brief      Bind an attribute to its host cell, or copy row/col refs for other items.
 		/// @param[in]  sItem tItem*
 		void Rooted(tItem* sItem);
 

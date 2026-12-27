@@ -191,7 +191,7 @@ namespace {
             sWriter->Key("e");
             sWriter->Bool(true);
             sWriter->Key("se");
-            sWriter->String("😡");
+            sWriter->String("#UNIT");
         }
         sWriter->EndObject();
     }
@@ -239,6 +239,7 @@ namespace {
                 } else if (m_UnitClass.Family() == t_UnitFamily::Monetary) {
                     if (m_UnitClass != wCellClassUnit->m_UnitClass) {
                         m_Error = true;
+                        wSkipNumericCombine = true;
                     }
                 } else if (ClassUnitUsesSiScaling(m_UnitClass)
                            && ClassUnitUsesSiScaling(wCellClassUnit->m_UnitClass)) {
@@ -269,6 +270,9 @@ namespace {
                     if (m_UnitClassFrac != wCellClassUnit->m_UnitClassFrac) {
                         m_Error = true;
                     }
+                }
+                if (m_Error && !wSiResolved) {
+                    wSkipNumericCombine = true;
                 }
             }
             tVariant wCopy = *(wClass->Value());
@@ -329,6 +333,7 @@ namespace {
                 } else if (m_UnitClass.Family() == t_UnitFamily::Monetary) {
                     if (m_UnitClass != wCellClassUnit->m_UnitClass) {
                         m_Error = true;
+                        wSkipNumericCombine = true;
                     }
                 } else if (ClassUnitUsesSiScaling(m_UnitClass)
                            && ClassUnitUsesSiScaling(wCellClassUnit->m_UnitClass)) {
@@ -360,6 +365,9 @@ namespace {
                     if (m_UnitClassFrac != wCellClassUnit->m_UnitClassFrac) {
                         m_Error = true;
                     }
+                }
+                if (m_Error && !wSiResolved) {
+                    wSkipNumericCombine = true;
                 }
             }
             tVariant wCopy = *(wClass->Value());
@@ -647,7 +655,14 @@ namespace {
                         wSkipNumericCombine = true;
                     }
                 } else {
-                    if (m_UnitClass.IsSameUnity(wCellClassUnit->m_UnitClass)) {
+                    // Different currencies have no conversion: keep the left value and flag the error.
+                    // Mixed families such as EUR/m still form a compound unit.
+                    if ((m_UnitClass.Family() == t_UnitFamily::Monetary)
+                        && (wCellClassUnit->m_UnitClass.Family() == t_UnitFamily::Monetary)
+                        && (m_UnitClass != wCellClassUnit->m_UnitClass)) {
+                        m_Error = true;
+                        wSkipNumericCombine = true;
+                    } else if (m_UnitClass.IsSameUnity(wCellClassUnit->m_UnitClass)) {
                         m_UnitClass.DecPower(1);
                         if (m_UnitClass.Power()==0) m_UnitClass.Clear();
                     } else if (ClassUnitUsesSiScaling(wLeft) && ClassUnitUsesSiScaling(wRight)
@@ -683,6 +698,9 @@ namespace {
                     }
                 }
             }
+            if (m_Error && !wSiDivideResolved) {
+                wSkipNumericCombine = true;
+            }
             // Make Copy Before assing
             tVariant wCopy=*(wClass->Value());
             wVariant=wCopy;
@@ -716,7 +734,60 @@ namespace {
 		
 	}
 #endif
+    tBool tCellClassUnit::Error() const { return(m_Error); }
+
+    const tClassUnit& tCellClassUnit::UnitClass() const { return(m_UnitClass); }
+
+    const tClassUnit& tCellClassUnit::UnitClassFrac() const { return(m_UnitClassFrac); }
+
+    tBool tCellClassUnit::MagnitudeForCompare(tDouble* sOut) const {
+        tDouble wRaw = 0.0;
+        const tVariant* wInner = const_cast<tCellClassUnit*>(this)->Value();
+        if ((sOut == nullptr) || (wInner == nullptr) || !NumericScalarFromVariant(*wInner, &wRaw)) {
+            return(false);
+        }
+        const tBool wHasFrac = !m_UnitClassFrac.IsEmpty()
+            && m_UnitClassFrac.Family() != t_UnitFamily::None;
+        if (wHasFrac) {
+            *sOut = ScalarToSiCompound(wRaw, m_UnitClass, m_UnitClassFrac);
+            return(true);
+        }
+        if (ClassUnitUsesSiScaling(m_UnitClass)) {
+            *sOut = m_UnitClass.ToSi(wRaw);
+            return(true);
+        }
+        *sOut = wRaw;
+        return(true);
+    }
+
+    tBool tCellClassUnit::CompatibleForCompare(const tCellClassUnit& sOther) const {
+        const tBool wHasFracL = !m_UnitClassFrac.IsEmpty()
+            && m_UnitClassFrac.Family() != t_UnitFamily::None;
+        const tBool wHasFracR = !sOther.m_UnitClassFrac.IsEmpty()
+            && sOther.m_UnitClassFrac.Family() != t_UnitFamily::None;
+        if (wHasFracL || wHasFracR) {
+            return(CompoundDimensionsMatchForAdd(m_UnitClass, m_UnitClassFrac,
+                                                 sOther.m_UnitClass, sOther.m_UnitClassFrac));
+        }
+        if (m_UnitClass.Family() != sOther.m_UnitClass.Family()) {
+            return(false);
+        }
+        if (m_UnitClass.Power() != sOther.m_UnitClass.Power()) {
+            return(false);
+        }
+        if (m_UnitClass.Family() == t_UnitFamily::Monetary) {
+            tClassUnit wLeft(m_UnitClass);
+            tClassUnit wRight(sOther.m_UnitClass);
+            return(wLeft == wRight);
+        }
+        return(true);
+    }
+
     tString tCellClassUnit::Str() {
+        // Display like other spreadsheet errors: the cell shows #UNIT only.
+        if (m_Error) {
+            return("#UNIT");
+        }
         tStringStream wStream;
         tVariant wValue=*Value();
         
@@ -726,7 +797,6 @@ namespace {
         if (m_UnitClassFrac.Family()!=t_UnitFamily::None) {
             wStream << "/" <<  m_UnitClassFrac.Str();
         }
-        if (m_Error) wStream << " Error";
    
         return(wStream.str());
     }

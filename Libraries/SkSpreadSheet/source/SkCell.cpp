@@ -324,27 +324,78 @@ namespace SkSpreadSheet {
     }
 
 	// Row Col ========================================================
+	// Attributes have no grid slot. Their address is the host cell's address.
+	static tCell* AttributeHost(tCell* sCell) {
+		if ((sCell == nullptr) || (sCell->Type() != tTypeItem::t_Attribute)) {
+			return sCell;
+		}
+		return static_cast<tCellAttribute*>(sCell)->Host();
+	}
+
+	static const tCell* AttributeHost(const tCell* sCell) {
+		if ((sCell == nullptr) || (sCell->Type() != tTypeItem::t_Attribute)) {
+			return sCell;
+		}
+		return static_cast<const tCellAttribute*>(sCell)->Host();
+	}
+
 	tColRow* tCell::Row() const {
+		if (Type() == tTypeItem::t_Attribute) {
+			if (const tCell* wHost = AttributeHost(this)) {
+				return wHost->Row();
+			}
+			return nullptr;
+		}
         return(ColRowCellRange()->ColRowByAllocatorRef(m_RowAllocatorRef,true));
 	}
 
 	tIndex tCell::RowIndex() {
+		if (Type() == tTypeItem::t_Attribute) {
+			if (tCell* wHost = AttributeHost(this)) {
+				return wHost->RowIndex();
+			}
+			return 0;
+		}
         return(ColRowCellRange()->ColRowByAllocatorRef(m_RowAllocatorRef,true)->Index());
 	}
 	
 	tIndex tCell::RowIndex() const {
+		if (Type() == tTypeItem::t_Attribute) {
+			if (const tCell* wHost = AttributeHost(this)) {
+				return wHost->RowIndex();
+			}
+			return 0;
+		}
         return(ColRowCellRange()->ColRowByAllocatorRef(m_RowAllocatorRef,true)->Index());
 	}
 
 	tColRow* tCell::Col() const {
+		if (Type() == tTypeItem::t_Attribute) {
+			if (const tCell* wHost = AttributeHost(this)) {
+				return wHost->Col();
+			}
+			return nullptr;
+		}
         return(ColRowCellRange()->ColRowByAllocatorRef(m_ColAllocatorRef,false));
 	}
 
 	tIndex tCell::ColIndex() {
+		if (Type() == tTypeItem::t_Attribute) {
+			if (tCell* wHost = AttributeHost(this)) {
+				return wHost->ColIndex();
+			}
+			return 0;
+		}
         return(ColRowCellRange()->ColRowByAllocatorRef(m_ColAllocatorRef,false)->Index());
 	}
 	
 	tIndex tCell::ColIndex() const {
+		if (Type() == tTypeItem::t_Attribute) {
+			if (const tCell* wHost = AttributeHost(this)) {
+				return wHost->ColIndex();
+			}
+			return 0;
+		}
         return(ColRowCellRange()->ColRowByAllocatorRef(m_ColAllocatorRef,false)->Index());
 	}
 
@@ -365,10 +416,22 @@ namespace SkSpreadSheet {
 
     
 	tAllocatorRef tCell::RowAllocatorRef() const {
+		if (Type() == tTypeItem::t_Attribute) {
+			if (const tCell* wHost = AttributeHost(this)) {
+				return wHost->RowAllocatorRef();
+			}
+			return 0;
+		}
 		return(m_RowAllocatorRef);
 	}
 
     tAllocatorRef tCell::ColAllocatorRef() const {
+		if (Type() == tTypeItem::t_Attribute) {
+			if (const tCell* wHost = AttributeHost(this)) {
+				return wHost->ColAllocatorRef();
+			}
+			return 0;
+		}
 		return(m_ColAllocatorRef);
 	}
 
