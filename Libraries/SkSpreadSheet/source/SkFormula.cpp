@@ -949,6 +949,14 @@ namespace SkSpreadSheet {
                             std::replace(wFloatLex.begin(), wFloatLex.end(), '.', wDecimal);
                         }
                         wRebuilt += wFloatLex;
+                    } else if (wInnerTok.Kind() == tKind::LabelDouble) {
+                        wRebuilt += "\"";
+                        wRebuilt += wInnerTok.Lexeme();
+                        wRebuilt += "\"";
+                    } else if (wInnerTok.Kind() == tKind::LabelSimple) {
+                        wRebuilt += "'";
+                        wRebuilt += wInnerTok.Lexeme();
+                        wRebuilt += "'";
                     } else {
                         wRebuilt += wInnerTok.Lexeme();
                     }

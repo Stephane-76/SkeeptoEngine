@@ -1507,6 +1507,8 @@ static void AssignInsertColRowCss(tWorkBook* sWorkBook, tColRow* sColRow, tForma
 	}
     
     void tColRowCellRange::FindRangesCovered(tRect sRect, tVectorRange* sResult) {
+        // Replace any previous contents so a reused vector cannot accumulate duplicates.
+        sResult->clear();
         tColRow::tContainerRange wResultRow;
         for(tIndex wIndexRow=sRect.Top(); wIndexRow<=sRect.Bottom();wIndexRow++) {
             tColRow* wRow=Row(wIndexRow);

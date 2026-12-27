@@ -1976,7 +1976,6 @@ void tUISpreadSheet::_OnCellChange(tCell* sCell,tVariant& sValue) {
                 FindRangesCovered(wRect, &wVectorRange);
                 //cout << "--------------" << endl;
                 for(auto wRange : wVectorRange) {
-                    cout << "    Internal Range " << wRange->tItem::StrRef() << endl;
                     if (wRange->Top()->Index()<wTop) wTop=wRange->Top()->Index();
                     if (wRange->Left()->Index()<wLeft) wLeft=wRange->Left()->Index();
                     if (wRange->Bottom()->Index()>wBottom) wBottom=wRange->Bottom()->Index();
@@ -2125,6 +2124,7 @@ void tUISpreadSheet::_OnCellChange(tCell* sCell,tVariant& sValue) {
                 tCellAttributeWire wWire;
                 wWire.Name = wItem["n"].GetString();
                 tString wValue;
+                tBool wParsedObject = false;
                 if (wItem.HasMember("v")) {
                     const Value& wValueJson = wItem["v"];
                     if (wValueJson.IsString()) {
@@ -2141,11 +2141,27 @@ void tUISpreadSheet::_OnCellChange(tCell* sCell,tVariant& sValue) {
                         wValue = wStream.str();
                     } else if (wValueJson.IsNull()) {
                         wValue = "";
+                    } else if (wValueJson.IsObject()) {
+                        // Array attributes travel as variant JSON {t,v} or as {r,c,v}.
+                        if (wValueJson.HasMember("t") && wValueJson["t"].IsString()) {
+                            wWire.Value.Json(wValueJson);
+                            wParsedObject = true;
+                        } else if (wValueJson.HasMember("r") && wValueJson.HasMember("c")
+                            && wValueJson.HasMember("v")) {
+                            tVariantArray wArray;
+                            wArray.Json(wValueJson);
+                            wWire.Value.SetArray(std::move(wArray));
+                            wParsedObject = true;
+                        } else {
+                            return (false);
+                        }
                     } else {
                         return (false);
                     }
                 }
-                wWire.Value.Parse(wValue);
+                if (!wParsedObject) {
+                    wWire.Value.Parse(wValue);
+                }
                 sBatch->push_back(std::move(wWire));
             }
             return (!sBatch->empty());

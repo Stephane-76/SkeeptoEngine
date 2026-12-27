@@ -1514,9 +1514,19 @@ static tBool NamedDefinitionMayProduceMatrixSpill(tCell* sCell, const tString& s
             tVectorString wParts;
             tString wCurrent;
             tInt wDepth = 0;
+            tBool wInDouble = false;
+            tBool wInSimple = false;
             for (tSize wI = 0; wI < sLexeme.size(); ++wI) {
                 tChar wC = sLexeme[wI];
-                if (wC == '(') {
+                if ((wC == '"') && !wInSimple) {
+                    wInDouble = !wInDouble;
+                    wCurrent += wC;
+                } else if ((wC == '\'') && !wInDouble) {
+                    wInSimple = !wInSimple;
+                    wCurrent += wC;
+                } else if (wInDouble || wInSimple) {
+                    wCurrent += wC;
+                } else if (wC == '(') {
                     wDepth++;
                     wCurrent += wC;
                 } else if (wC == ')') {
@@ -1697,6 +1707,12 @@ static tBool NamedDefinitionMayProduceMatrixSpill(tCell* sCell, const tString& s
             }
             if (wTok.Kind() == tKind::Bool) {
                 PushBool(&wTok);
+                wPos++;
+                return(true);
+            }
+            // String key: A1.Dimensions["CUR"] looks up column 1 instead of using a numeric index.
+            if ((wTok.Kind() == tKind::LabelDouble) || (wTok.Kind() == tKind::LabelSimple)) {
+                PushLabel(&wTok);
                 wPos++;
                 return(true);
             }

@@ -1920,6 +1920,7 @@ after_left_curly:
 			break;
 			}
 			// Stored-array index: pop 1 or 2 indices, pop the array, push the 1-based element (Excel INDEX).
+			// A string first index is a key lookup in column 1; the default result is column 2.
 			case tKind::ArrayIndex: {
 				tShort wIndexCount = wItem.Value().Extra();
 				if (wIndexCount < 1) {
@@ -1966,6 +1967,45 @@ after_left_curly:
 							wElement = wArrayVal;
 						} else {
 							wElement.SetError(tClassError(tTypeError::t_value, ""));
+						}
+					} else if (wIndex1.IsString()) {
+						// Key lookup: find the first row whose column 1 equals the key.
+						// A short name "CUS" also matches a stored QName "eba_dim:CUS".
+						if ((wIndexCount >= 2) && (!wIndex2.IsNumeric())) {
+							wElement.SetError(tClassError(tTypeError::t_value, ""));
+						} else {
+							const tString wKey = wIndex1.String();
+							tIndex wFoundRow = 0;
+							for (tIndex wRow = 0; wRow < wStored->Rows(); ++wRow) {
+								const tVariant& wCell = wStored->At(wRow, 0);
+								if (!wCell.IsString()) {
+									continue;
+								}
+								const tString wCellKey = wCell.String();
+								if (wCellKey == wKey) {
+									wFoundRow = wRow + 1;
+									break;
+								}
+								if (wKey.find(':') == tString::npos) {
+									const tSize wColon = wCellKey.rfind(':');
+									if ((wColon != tString::npos) && (wColon + 1 < wCellKey.size())
+										&& (wCellKey.compare(wColon + 1, tString::npos, wKey) == 0)) {
+										wFoundRow = wRow + 1;
+										break;
+									}
+								}
+							}
+							tIndex wUseCol = (wStored->Cols() >= 2) ? 2 : 1;
+							if (wIndexCount >= 2) {
+								wUseCol = static_cast<tIndex>(wIndex2.Numeric());
+							}
+							if (wFoundRow < 1) {
+								wElement.SetError(tClassError(tTypeError::t_na, ""));
+							} else if ((wUseCol < 1) || (wUseCol > wStored->Cols())) {
+								wElement.SetError(tClassError(tTypeError::t_ref, ""));
+							} else {
+								wElement = wStored->At(wFoundRow - 1, wUseCol - 1);
+							}
 						}
 					} else if ((!wIndex1.IsNumeric()) || ((wIndexCount >= 2) && (!wIndex2.IsNumeric()))) {
 						wElement.SetError(tClassError(tTypeError::t_value, ""));

@@ -25,6 +25,21 @@ tVariant TestSkVariantArray::MakeStringList() {
 	return(wArray);
 }
 
+tVariant TestSkVariantArray::MakeDimensionTable() {
+	tVariant wArray;
+	wArray.SetArray(3, 3);
+	wArray.Array()->Set(0, 0, tVariant(tString("CUR")));
+	wArray.Array()->Set(0, 1, tVariant(tString("EUR")));
+	wArray.Array()->Set(0, 2, tVariant(false));
+	wArray.Array()->Set(1, 0, tVariant(tString("REC")));
+	wArray.Array()->Set(1, 1, tVariant(tString("x1")));
+	wArray.Array()->Set(1, 2, tVariant(false));
+	wArray.Array()->Set(2, 0, tVariant(tString("eba_dim:qOOR")));
+	wArray.Array()->Set(2, 1, tVariant(tString("FR-K1")));
+	wArray.Array()->Set(2, 2, tVariant(true));
+	return(wArray);
+}
+
 void TestSkVariantArray::EnsureFactClass(tString sRef) {
 	m_Api->UndoCellClass(sRef, "Fact");
 }
@@ -267,6 +282,63 @@ void TestSkVariantArray::TestParserIndex() {
 	tBool wHasIndex = (wFormula.find("[2,1]") != tString::npos)
 		|| (wFormula.find("[2;1]") != tString::npos);
 	CPPUNIT_ASSERT_MESSAGE(wTitle + " formula str " + wFormula, wHasIndex);
+}
+
+void TestSkVariantArray::TestKeyLookup() {
+	tString wTitle = "TestKeyLookup";
+	EnsureFactClass("A1");
+	m_Api->UndoCellAttribute("A1", "Dimensions", MakeDimensionTable());
+	EnsureFactClass("A2");
+	m_Api->UndoCellAttribute("A2", "Items", MakeIntGrid());
+	EnsureFactClass("A3");
+	m_Api->UndoCellAttribute("A3", "Items", MakeStringList());
+
+	// Numeric indexes stay positional.
+	CPPUNIT_ASSERT_MESSAGE(wTitle + " numeric 2d", m_Api->UndoCellValue("C1", tVariant(tString("=A2.Items[2,1]"))));
+	CPPUNIT_ASSERT_MESSAGE(wTitle + " numeric 2d value",
+		m_Api->CellValue("C1").IsInt() && (m_Api->CellValue("C1").Int() == 3));
+	CPPUNIT_ASSERT_MESSAGE(wTitle + " numeric list", m_Api->UndoCellValue("C2", tVariant(tString("=A3.Items[2]"))));
+	CPPUNIT_ASSERT_MESSAGE(wTitle + " numeric list value", m_Api->CellValue("C2").String() == "beta");
+
+	CPPUNIT_ASSERT_MESSAGE(wTitle + " key CUR", m_Api->UndoCellValue("D1", tVariant(tString("=A1.Dimensions[\"CUR\"]"))));
+	CPPUNIT_ASSERT_MESSAGE(wTitle + " key CUR value", m_Api->CellValue("D1").String() == "EUR");
+
+	CPPUNIT_ASSERT_MESSAGE(wTitle + " key REC", m_Api->UndoCellValue("D2", tVariant(tString("=A1.Dimensions[\"REC\"]"))));
+	CPPUNIT_ASSERT_MESSAGE(wTitle + " key REC value", m_Api->CellValue("D2").String() == "x1");
+
+	CPPUNIT_ASSERT_MESSAGE(wTitle + " key CUR col 3",
+		m_Api->UndoCellValue("D3", tVariant(tString("=A1.Dimensions[\"CUR\",3]"))));
+	CPPUNIT_ASSERT_MESSAGE(wTitle + " key CUR col 3 value",
+		m_Api->CellValue("D3").IsBool() && (m_Api->CellValue("D3").Bool() == false));
+
+	CPPUNIT_ASSERT_MESSAGE(wTitle + " local name qOOR",
+		m_Api->UndoCellValue("D4", tVariant(tString("=A1.Dimensions[\"qOOR\",2]"))));
+	CPPUNIT_ASSERT_MESSAGE(wTitle + " local name qOOR value", m_Api->CellValue("D4").String() == "FR-K1");
+
+	CPPUNIT_ASSERT_MESSAGE(wTitle + " missing key",
+		m_Api->UndoCellValue("D5", tVariant(tString("=A1.Dimensions[\"ZZZ\"]"))));
+	tVariant wMissing = m_Api->CellValue("D5");
+	CPPUNIT_ASSERT_MESSAGE(wTitle + " missing key #N/A",
+		wMissing.IsError() && (wMissing.Error().Code() == tTypeError::t_na));
+
+	CPPUNIT_ASSERT_MESSAGE(wTitle + " compare true",
+		m_Api->UndoCellValue("D6", tVariant(tString("=A1.Dimensions[\"CUR\"]=\"EUR\""))));
+	CPPUNIT_ASSERT_MESSAGE(wTitle + " compare true value",
+		m_Api->CellValue("D6").IsBool() && (m_Api->CellValue("D6").Bool() == true));
+
+	CPPUNIT_ASSERT_MESSAGE(wTitle + " compare false",
+		m_Api->UndoCellValue("D7", tVariant(tString("=A1.Dimensions[\"CUR\"]=\"USD\""))));
+	CPPUNIT_ASSERT_MESSAGE(wTitle + " compare false value",
+		m_Api->CellValue("D7").IsBool() && (m_Api->CellValue("D7").Bool() == false));
+
+	CPPUNIT_ASSERT_MESSAGE(wTitle + " key cell", m_Api->UndoCellValue("B1", tVariant(tString("CUR"))));
+	CPPUNIT_ASSERT_MESSAGE(wTitle + " key from cell",
+		m_Api->UndoCellValue("D8", tVariant(tString("=A1.Dimensions[B1]"))));
+	CPPUNIT_ASSERT_MESSAGE(wTitle + " key from cell value", m_Api->CellValue("D8").String() == "EUR");
+
+	tString wFormula = m_Api->Formula("D1");
+	tBool wHasKey = (wFormula.find("[\"CUR\"]") != tString::npos);
+	CPPUNIT_ASSERT_MESSAGE(wTitle + " formula str " + wFormula, wHasKey);
 }
 
 void TestSkVariantArray::setUp() {

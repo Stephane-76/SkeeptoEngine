@@ -191,6 +191,7 @@ expr ::= CELL(B) attribute(C). {  wInterface->PushCell(B.m_Token,C.m_Token); }
 expr ::= SHEET(B) CELL(C) attribute(D). {  wInterface->PushSheetCell(B.m_Token,C.m_Token,D.m_Token); }
 
 // Stored-array index: A1[1], A1.Dimensions[1], Sheet!A1[2,1]
+// A string index is a key lookup: A1.Dimensions["CUR"]
 expr ::= CELL(B) attribute(C) LABELSQUARE(D). {
   wInterface->PushCell(B.m_Token, C.m_Token);
   wInterface->PushArrayIndex(D.m_Token);

@@ -22,12 +22,14 @@ class TestSkVariantArray : public CPPUNIT_NS::TestFixture {
 	CPPUNIT_TEST(TestAttributeArray);
 	CPPUNIT_TEST(TestJsonAndUndo);
 	CPPUNIT_TEST(TestParserIndex);
+	CPPUNIT_TEST(TestKeyLookup);
 	CPPUNIT_TEST_SUITE_END();
 private:
 	tApplication* m_Application;
 	tApi* m_Api;
 	tVariant MakeIntGrid();
 	tVariant MakeStringList();
+	tVariant MakeDimensionTable();
 	void EnsureFactClass(tString sRef);
 public:
 	TestSkVariantArray();
@@ -39,6 +41,7 @@ private:
 	void TestAttributeArray();
 	void TestJsonAndUndo();
 	void TestParserIndex();
+	void TestKeyLookup();
 public:
 	void setUp();
 	void tearDown();
